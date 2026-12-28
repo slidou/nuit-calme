@@ -425,7 +425,7 @@ NC.reader = (() => {
     overlay = document.createElement('div');
     overlay.className = 'flip ' + (dir > 0 ? 'flip-next' : 'flip-prev') + (spread ? ' flip-spread' : '');
     overlay.setAttribute('aria-hidden', 'true');
-    if (reader.type === 'pdf' && NC.readerAppearance.materialPdfTurn(overlay, frame, dir, spread) === false) {
+    if (reader.type === 'pdf' && NC.readerAppearance.preparePdfTurn(overlay, frame, dir, spread) === false) {
       visualDone = true;
       perform();
       return;

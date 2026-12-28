@@ -55,8 +55,8 @@ NC.readerAppearance = (() => {
   // Animate a bounded, transient copy of the already-rendered PDF page.
   // Never save or transmit its pixels; the actual text and annotation layer
   // remain untouched. Only the decorative overlay is transformed.
-  function materialPdfTurn(overlay, frame, dir, spread) {
-    if (look!=='bound') return;
+  function preparePdfTurn(overlay, frame, dir, spread) {
+    // Les deux styles limitent la transition à la feuille.
     const stage = frame.querySelector('#pdf-stage');
     const pages = Array.from(stage.querySelectorAll('.nc-pdf-page'));
     const page = spread && dir>0 ? pages[pages.length-1] : pages[0];
@@ -72,6 +72,9 @@ NC.readerAppearance = (() => {
     const bottom = Math.min(screenTop + (screen?.height ?? innerHeight), f.bottom, viewport.top + stage.clientTop + stage.clientHeight);
     // Une page rognée continue de tourner sans copier ses pixels masqués.
     if(b.width<1||b.height<1||b.left<left||b.top<top||b.right>right||b.bottom>bottom)return false;
+    Object.assign(overlay.style,{left:(b.left-f.left)+'px',top:(b.top-f.top)+'px',right:'auto',bottom:'auto',width:b.width+'px',height:b.height+'px'});
+    if (look !== 'bound') return true;
+
     const factor=Math.min(1,1600/Math.max(source.width,source.height));
     try{
       const copy=document.createElement('canvas');
@@ -80,10 +83,9 @@ NC.readerAppearance = (() => {
       copy.getContext('2d').drawImage(source,0,0,copy.width,copy.height);
       copy.style.filter=getComputedStyle(page).filter;
       overlay.dataset.materialPdf='true';
-      Object.assign(overlay.style,{left:(b.left-f.left)+'px',top:(b.top-f.top)+'px',right:'auto',bottom:'auto',width:b.width+'px',height:b.height+'px'});
       overlay.appendChild(copy);
       return true;
     }catch{return false;}
   }
-  return {open,close,options,motionAllowed,materialPdfTurn};
+  return {open,close,options,motionAllowed,preparePdfTurn};
 })();

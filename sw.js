@@ -14,7 +14,7 @@
 
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `nuit-calme:${SCOPE}:`;
-const CACHE = CACHE_PREFIX + 'v4.2.0-material-candidat.2';
+const CACHE = CACHE_PREFIX + 'v4.2.1-classic.2';
 
 const PRECACHE = [
   './',
