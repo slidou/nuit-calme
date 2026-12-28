@@ -128,6 +128,17 @@ NC.openPdf = async function (rec, opts) {
        plutôt que de laisser getPage(undefined) faire échouer le livre. */
     if (!pages.length) { ctl.page = 1; pages.push(1); }
 
+    // Material cover follows the actual page block, never the outer viewport.
+    // Classic mode uses display:contents, preserving the original layout.
+    const volume = document.createElement('div');
+    volume.className = 'nc-pdf-volume';
+    volume.dataset.leaves = String(pages.length);
+    const thickness = Math.min(20, 7 + Math.log2(Math.max(1, doc.numPages)) * 1.5);
+    const fraction = Math.min(1, Math.max(0, (pages[0] - 1) / Math.max(1, doc.numPages - 1)));
+    volume.style.setProperty('--nc-stack-left', (5 + thickness * fraction * .65).toFixed(1) + 'px');
+    volume.style.setProperty('--nc-stack-right', (5 + thickness * (1 - fraction) * .65).toFixed(1) + 'px');
+    lanes.appendChild(volume);
+
     const first = await doc.getPage(pages[0]);
     if (gen !== renderGen) return; // rendu obsolète : on n'affiche rien
     const vp1 = first.getViewport({ scale: 1 });
@@ -165,7 +176,7 @@ NC.openPdf = async function (rec, opts) {
       layer.className = 'nc-text-layer';
       layer.dataset.page = pnum;
       wrap.appendChild(layer);
-      lanes.appendChild(wrap);
+      volume.appendChild(wrap);
       const task = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
       ctl._tasks.push(task);
       /* Le texte s'obtient en parallèle du dessin : la couche est prête

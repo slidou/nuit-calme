@@ -52,5 +52,38 @@ NC.readerAppearance = (() => {
     control('Animation de page',()=>motion,()=>{motion=!motion;save(keys.motion,motion?'on':'off');},'Le mouvement réduit du système et le mode concentration priment.');
     body.append(section);
   }
-  return {open,close,options,motionAllowed};
+  // Animate a bounded, transient copy of the already-rendered PDF page.
+  // Never save or transmit its pixels; the actual text and annotation layer
+  // remain untouched. Only the decorative overlay is transformed.
+  function materialPdfTurn(overlay, frame, dir, spread) {
+    if (look!=='bound') return;
+    const stage = frame.querySelector('#pdf-stage');
+    const pages = Array.from(stage.querySelectorAll('.nc-pdf-page'));
+    const page = spread && dir>0 ? pages[pages.length-1] : pages[0];
+    const source = page?.querySelector('canvas');if(!source?.width||!source.height)return false;
+    const b = source.getBoundingClientRect(), f = frame.getBoundingClientRect();
+    const viewport = stage.getBoundingClientRect();
+    const screen = window.visualViewport;
+    const screenLeft = screen?.offsetLeft ?? 0;
+    const screenTop = screen?.offsetTop ?? 0;
+    const left = Math.max(screenLeft, f.left, viewport.left + stage.clientLeft);
+    const top = Math.max(screenTop, f.top, viewport.top + stage.clientTop);
+    const right = Math.min(screenLeft + (screen?.width ?? innerWidth), f.right, viewport.left + stage.clientLeft + stage.clientWidth);
+    const bottom = Math.min(screenTop + (screen?.height ?? innerHeight), f.bottom, viewport.top + stage.clientTop + stage.clientHeight);
+    // Une page rognée continue de tourner sans copier ses pixels masqués.
+    if(b.width<1||b.height<1||b.left<left||b.top<top||b.right>right||b.bottom>bottom)return false;
+    const factor=Math.min(1,1600/Math.max(source.width,source.height));
+    try{
+      const copy=document.createElement('canvas');
+      copy.width=Math.max(1,Math.floor(source.width*factor));
+      copy.height=Math.max(1,Math.floor(source.height*factor));
+      copy.getContext('2d').drawImage(source,0,0,copy.width,copy.height);
+      copy.style.filter=getComputedStyle(page).filter;
+      overlay.dataset.materialPdf='true';
+      Object.assign(overlay.style,{left:(b.left-f.left)+'px',top:(b.top-f.top)+'px',right:'auto',bottom:'auto',width:b.width+'px',height:b.height+'px'});
+      overlay.appendChild(copy);
+      return true;
+    }catch{return false;}
+  }
+  return {open,close,options,motionAllowed,materialPdfTurn};
 })();

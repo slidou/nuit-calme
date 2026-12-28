@@ -403,6 +403,7 @@ NC.reader = (() => {
       cancelled = true;
       clearTimeout(finishTimer);
       overlay?.remove();
+      overlay = null;
       if (finishFlip === finish) finishFlip = null;
     };
     const maybeFinish = () => { if (!cancelled && visualDone && actionDone) finish(); };
@@ -424,9 +425,19 @@ NC.reader = (() => {
     overlay = document.createElement('div');
     overlay.className = 'flip ' + (dir > 0 ? 'flip-next' : 'flip-prev') + (spread ? ' flip-spread' : '');
     overlay.setAttribute('aria-hidden', 'true');
+    if (reader.type === 'pdf' && NC.readerAppearance.materialPdfTurn(overlay, frame, dir, spread) === false) {
+      visualDone = true;
+      perform();
+      return;
+    }
     frame.appendChild(overlay);
     // Envoi immédiat au moteur pour respecter l’ordre des commandes.
-    finishTimer = setTimeout(() => { overlay?.remove(); visualDone = true; maybeFinish(); }, 445);
+    finishTimer = setTimeout(() => {
+      overlay?.remove();
+      overlay = null;
+      visualDone = true;
+      maybeFinish();
+    }, 445);
     perform();
   }
 

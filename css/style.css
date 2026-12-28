@@ -2164,3 +2164,109 @@ body:has(#stats-pop:not([hidden])) #goal-pop{ z-index:65; }
 .shelf-mode .card.shelf-actions-open .card-del{top:105px}
 @media(max-width:700px){#lib-view{width:100%;justify-content:stretch}#lib-view button{flex:1;min-height:36px}#book-grid.shelf-mode{gap:0 6px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 187px,#725b3c 187px,#4a3928 189px,#211b15 194px,transparent 196px)}.shelf-mode .card{height:196px;flex-basis:max(44px,calc(var(--shelf-width,64px) * .78));padding:39px 0 9px}.shelf-mode .card.shelf-face{flex-basis:calc(58px + var(--shelf-width,64px) * .78)}.shelf-mode .card-cover{height:148px}.shelf-mode .shelf-tools{height:39px}.shelf-mode .card.shelf-actions-open :is(.card-edit,.card-menu,.card-del){width:40px;height:40px}.shelf-mode .card.shelf-actions-open .card-edit{top:40px}.shelf-mode .card.shelf-actions-open .card-menu{top:82px}.shelf-mode .card.shelf-actions-open .card-del{top:124px}.shelf-mode .shelf-title{font-size:15px}}
 @media(prefers-reduced-motion:reduce){.shelf-mode .card-cover,.shelf-mode .card-open,.shelf-mode .shelf-tools{transition:none!important}}
+
+/* V4.2 — material reader. The physical block follows real PDF leaves,
+   not the viewport. No transforms, no resizing of canvas/text/annotation
+   surfaces; every decorative layer is non-interactive. */
+.nc-pdf-volume{display:contents}
+body[data-reader-look="bound"][data-flow="pages"] #book-frame:has(#pdf-stage:not([hidden])){
+  background:transparent;box-shadow:none;border-radius:0;
+}
+body[data-reader-look="bound"][data-flow="pages"] #book-frame:has(#pdf-stage:not([hidden]))::before,
+body[data-reader-look="bound"][data-flow="pages"] #book-frame:has(#pdf-stage:not([hidden]))::after,
+body[data-reader-look="bound"][data-flow="pages"] #book-frame:has(#pdf-stage:not([hidden])) #spine-line{
+  visibility:hidden;
+}
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume{
+  display:flex;position:relative;isolation:isolate;align-items:center;justify-content:center;flex:0 0 auto;gap:0;
+  --nc-paper-edge:#d6c9ac;--nc-edge-line:#82745b66;--nc-cover-dark:#29201c;--nc-edge-bottom:12px;
+}
+body[data-book-theme="sepia"][data-reader-look="bound"] #pdf-stage .nc-pdf-volume{
+  --nc-paper-edge:#cbb891;--nc-edge-line:#58442a66;
+}
+body[data-book-theme="night"][data-reader-look="bound"] #pdf-stage .nc-pdf-volume{
+  --nc-paper-edge:#292728;--nc-edge-line:#655c514d;--nc-cover-dark:#100f11;
+}
+body[data-book-theme="oled"][data-reader-look="bound"] #pdf-stage .nc-pdf-volume{
+  --nc-paper-edge:#151413;--nc-edge-line:#393432;--nc-cover-dark:#090909;
+}
+/* Rounded book board with a narrow sewn border and a palpable lower edge. */
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume::before{
+  content:"";position:absolute;pointer-events:none;z-index:-3;
+  inset:-7px calc(-1 * var(--nc-stack-right) - 7px) calc(-1 * var(--nc-edge-bottom) - 7px) calc(-1 * var(--nc-stack-left) - 7px);
+  border-radius:12px 12px 16px 16px;
+  background:linear-gradient(125deg,#ffffff18,transparent 30%,#00000022 70%,#00000045),var(--nc-binding,#583f2d);
+  border:1px solid #ffffff24;
+  box-shadow:inset 0 0 0 3px #00000028, inset 0 0 0 5px #ffffff12,0 4px 0 var(--nc-cover-dark),
+    0 12px 16px #0009,0 23px 42px #0008,0 37px 70px #0006;
+}
+/* The paper block is visible on the three sides; unequal thickness follows progress. */
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume::after{
+  content:"";position:absolute;pointer-events:none;z-index:-2;
+  inset:1px calc(-1 * var(--nc-stack-right)) calc(-1 * var(--nc-edge-bottom)) calc(-1 * var(--nc-stack-left));
+  border-radius:6px 6px 8px 8px;
+  background:
+    linear-gradient(90deg,transparent 0%,#00000016 45%,#00000068 50%,#00000016 55%,transparent 100%) bottom / 100% var(--nc-edge-bottom) no-repeat,
+    repeating-linear-gradient(0deg,var(--nc-edge-line) 0 1px,transparent 1px 3px) bottom / 100% var(--nc-edge-bottom) no-repeat,
+    repeating-linear-gradient(90deg,var(--nc-edge-line) 0 1px,transparent 1px 3px) left / var(--nc-stack-left) 100% no-repeat,
+    repeating-linear-gradient(90deg,var(--nc-edge-line) 0 1px,transparent 1px 3px) right / var(--nc-stack-right) 100% no-repeat,
+    linear-gradient(105deg,#ffffff2b,transparent 25%,#00000021 85%),var(--nc-paper-edge);
+  box-shadow:0 2px 3px #0009,inset 0 0 7px #0003;
+}
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume .nc-pdf-page canvas{
+  box-shadow:none;border-radius:2px;
+}
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume .nc-pdf-page::after{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+  border-radius:inherit;
+  background:linear-gradient(90deg,#785d3923,transparent 6%,transparent 94%,#68503316);
+}
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:first-child canvas{
+  border-radius:7px 2px 3px 7px;
+}
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:last-child canvas{
+  border-radius:2px 7px 7px 3px;
+}
+/* The curving paper faces meet at the sewn gutter. Gradients fall on the
+   actual page, making the relief visible rather than an extra beige panel. */
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:first-child::after{
+  background:linear-gradient(90deg,#58402326 0%,transparent 3%,transparent 81%,#fff9e324 88%,#bb9c6a19 93%,#70563a32 96%,#3b291a68 100%);
+}
+body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:last-child::after{
+  background:linear-gradient(90deg,#3b291a64 0%,#74553832 4%,#b49a6a18 7%,#fff9e324 12%,transparent 19%,transparent 97%,#58402326 100%);
+}
+body[data-book-theme="night"][data-reader-look="bound"] #pdf-stage .nc-pdf-page::after,
+body[data-book-theme="oled"][data-reader-look="bound"] #pdf-stage .nc-pdf-page::after{
+  background:linear-gradient(90deg,#aaaaaa12,transparent 6%,transparent 94%,#aaaaaa12);
+}
+body[data-book-theme="night"][data-reader-look="bound"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:first-child::after,
+body[data-book-theme="oled"][data-reader-look="bound"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:first-child::after{
+  background:linear-gradient(90deg,transparent 80%,#5555554d 94%,#dddddd66 100%);
+}
+body[data-book-theme="night"][data-reader-look="bound"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:last-child::after,
+body[data-book-theme="oled"][data-reader-look="bound"] #pdf-stage .nc-pdf-volume[data-leaves="2"] .nc-pdf-page:last-child::after{
+  background:linear-gradient(90deg,#dddddd66 0%,#5555554d 6%,transparent 20%);
+}
+/* EPUB already fills the actual sheet. Give it a comparable layered edge. */
+body[data-reader-look="bound"][data-flow="pages"] #book-frame:has(#epub-host:not([hidden])){
+  box-shadow:0 0 0 2px var(--nc-sheet),0 4px 0 3px var(--nc-sheet),0 6px 0 4px #7f7058,0 8px 0 5px var(--nc-sheet),0 11px 0 5px #85775e,
+    0 0 0 7px var(--nc-binding,#583f2d),0 16px 0 7px var(--nc-binding,#583f2d),0 19px 0 6px #211a15,0 32px 55px #0009;
+}
+body[data-reader-look="bound"][data-flow="pages"] #book-frame:has(#epub-host:not([hidden])) #spine-line{
+  width:82px;
+  background:linear-gradient(90deg,transparent,#fff8df18 20%,#b59a6622 33%,#5a402f44 46%,#3b291a74 50%,#5a402f44 54%,#b59a6622 67%,#fff8df18 80%,transparent);
+}
+@media(max-width:700px){
+  body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume{--nc-stack-left:3px!important;--nc-stack-right:3px!important;--nc-edge-bottom:5px}
+  body[data-reader-look="bound"][data-flow="pages"] #pdf-stage .nc-pdf-volume::before{inset:-3px -6px -9px;border-radius:5px}
+  body[data-reader-look="bound"][data-flow="pages"] #book-frame:has(#epub-host:not([hidden])){box-shadow:0 0 0 2px var(--nc-binding,#583f2d),0 5px 0 2px var(--nc-sheet),0 7px 0 3px var(--nc-binding,#583f2d),0 12px 24px #0006}
+}
+/* Actual leaf turns around the gutter; content stays in an ephemeral canvas. */
+.flip[data-material-pdf="true"]{overflow:hidden;background:var(--nc-flip-light,#f5edda);box-shadow:0 6px 16px #0005,inset 0 0 1px #fff3;backface-visibility:hidden}
+.flip[data-material-pdf="true"] canvas{display:block;width:100%;height:100%;pointer-events:none}
+.flip[data-material-pdf="true"]::after{background:linear-gradient(90deg,#2c1e1855,transparent 11%,transparent 73%,#2c1e1820 100%)}
+.flip[data-material-pdf="true"].flip-prev::after{background:linear-gradient(-90deg,#2c1e1855,transparent 11%,transparent 73%,#2c1e1820 100%)}
+.flip[data-material-pdf="true"].flip-next{animation:materialTurnNext .42s cubic-bezier(.3,.08,.23,1) both}
+.flip[data-material-pdf="true"].flip-prev{animation:materialTurnPrev .42s cubic-bezier(.3,.08,.23,1) both}
+@keyframes materialTurnNext{0%{transform:perspective(1000px) rotateY(0deg);opacity:1}55%{transform:perspective(1000px) rotateY(-59deg);opacity:.98}90%,100%{transform:perspective(1000px) rotateY(-90deg);opacity:0}}
+@keyframes materialTurnPrev{0%{transform:perspective(1000px) rotateY(0deg);opacity:1}55%{transform:perspective(1000px) rotateY(59deg);opacity:.98}90%,100%{transform:perspective(1000px) rotateY(90deg);opacity:0}}
