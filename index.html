@@ -67,6 +67,10 @@
       <input id="lib-search" type="search" autocomplete="off" spellcheck="false"
              placeholder="Rechercher un titre ou un auteur…"
              aria-label="Rechercher dans la bibliothèque par titre ou auteur">
+      <div id="lib-view" role="group" aria-label="Présentation de la bibliothèque">
+        <button id="lib-view-classic" type="button" aria-pressed="true">Classique</button>
+        <button id="lib-view-shelf" type="button" aria-pressed="false">Étagères</button>
+      </div>
       <div class="lib-sort">
         <select id="lib-sort" aria-label="Trier les livres par">
           <option value="lastread">Dernière lecture</option>
@@ -566,6 +570,7 @@
 <script src="js/reading-profiles.js"></script>
 <script src="js/epub-anchor.js"></script>
 <script src="js/idb.js"></script>
+<script src="js/library-shelf.js"></script>
 <script src="js/library.js"></script>
 <script src="js/goal.js"></script>
 <script src="js/stats-dashboard.js"></script>

@@ -364,6 +364,7 @@ NC.library = (() => {
     const generation = ++refreshGeneration;
     const snapshot = await NC.db.catalogSnapshot();
     if (generation !== refreshGeneration) return;
+    NC.shelf.invalidate();
     books = snapshot.books;
     groups = snapshot.groups;
     sortGroups();
@@ -590,6 +591,7 @@ NC.library = (() => {
         vis.every((book, index) => book === renderedBooks[index] && currentMeta[index] === renderedMeta[index])) return;
     renderedBooks = vis;
     renderedMeta = currentMeta;
+    NC.shelf.resetCards();
     grid.replaceChildren();
     let offset = 0;
     function appendBatch() {
@@ -599,7 +601,9 @@ NC.library = (() => {
       while (offset < vis.length && (offset < start + 60 || performance.now() < deadline)) {
         fragment.appendChild(createCard(vis[offset++]));
       }
+      const appendedCards = Array.from(fragment.children);
       grid.appendChild(fragment);
+      appendedCards.forEach(NC.shelf.observe);
       focusListedBook();
       if (offset < vis.length) renderTimer = setTimeout(appendBatch, 0);
     }
@@ -717,6 +721,7 @@ NC.library = (() => {
       meta.appendChild(tags);
 
       card.append(cover, del, menu, edit, meta);
+      NC.shelf.decorate(card, book, cover, del);
       card.addEventListener('click', () => NC.reader.open(book.id));
       return card;
     }
@@ -1290,6 +1295,7 @@ NC.library = (() => {
        Recherche & tri (V2.16) : leur propre câblage. */
     NC.$('#filter-reset').addEventListener('click', resetFilters);
     wireSearchSort();
+    NC.shelf.init(NC.$('#book-grid'));
 
     /* Édition des métadonnées (V2.20) : boutons, Entrée = valider,
        l'aperçu suit le titre tapé tant qu'il n'y a pas d'image. */

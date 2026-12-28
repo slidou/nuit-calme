@@ -14,7 +14,7 @@
 
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `nuit-calme:${SCOPE}:`;
-const CACHE = CACHE_PREFIX + 'v3.0.0';
+const CACHE = CACHE_PREFIX + 'v4.0.0-candidat.2';
 
 const PRECACHE = [
   './',
@@ -27,6 +27,7 @@ const PRECACHE = [
   'js/reading-profiles.js',
   'js/epub-anchor.js',
   'js/idb.js',
+  'js/library-shelf.js',
   'js/library.js',
   'js/goal.js',
   'js/stats-dashboard.js',
