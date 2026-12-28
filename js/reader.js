@@ -68,6 +68,7 @@ NC.reader = (() => {
     if (!rec) { NC.toast('Livre introuvable.', 'error'); return; }
     if (gen !== openGen) return; // cette ouverture a été dépassée entre-temps
     current = rec;
+    NC.readerAppearance.open(rec);
     readerEpoch = epoch;
     notebookVisit = consultation;
     const preview = !!consultation;
@@ -258,6 +259,7 @@ NC.reader = (() => {
   /* ── Événements de position ── */
   function onRelocated(loc, layoutOnly = false, moved = false) {
     if (!ctl) return;
+    updateSpineLine();
     if (draggingBar) return; // le lecteur ne pique pas le curseur pendant un glissement
     let label = '';
     let posTxt = '';
@@ -377,38 +379,61 @@ NC.reader = (() => {
     else if (chromeHidden) toggleChrome();
   }
 
+  function showsTwoPages(reader = ctl) {
+    if (!reader || reader.flow === 'scrolled') return false;
+    if (reader.type === 'pdf') return $('#pdf-stage').querySelectorAll('.nc-pdf-page').length === 2;
+    const { start, end } = reader.location || {};
+    if (!start || !end || reader._rendition?.manager?.layout?.divisor !== 2) return false;
+    return start.index !== end.index || end.displayed?.page > start.displayed?.page;
+  }
+
+  function updateSpineLine() {
+    $('#spine-line').hidden = !showsTwoPages();
+  }
+
   /* ── Tourne-page théâtral ── */
+  /* Visual page turn: no capture or rendering replacement. The existing
+     controller executes exactly once. Unlock only once action AND visual
+     finish, or when the reader closes explicitly. */
   function flip(dir, action) {
-    if (finishFlip) return;
+    if (finishFlip || !ctl) return;
     const reader = ctl;
-    const turn = () => { if (ctl === reader && finishFlip === finish) return action(); };
-    let overlay;
-    let turnTimer;
-    let finishTimer;
+    let overlay, finishTimer, visualDone = false, actionDone = false, cancelled = false;
     const finish = () => {
-      clearTimeout(turnTimer);
+      cancelled = true;
       clearTimeout(finishTimer);
       overlay?.remove();
       if (finishFlip === finish) finishFlip = null;
     };
+    const maybeFinish = () => { if (!cancelled && visualDone && actionDone) finish(); };
+    const perform = () => {
+      if (cancelled || ctl !== reader || finishFlip !== finish) return;
+      Promise.resolve().then(() => {
+        if (!cancelled && ctl === reader && finishFlip === finish) return action();
+      }).catch(console.error).finally(() => { actionDone = true; maybeFinish(); });
+    };
     finishFlip = finish;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      Promise.resolve().then(turn).catch(console.error).finally(finish);
-      return;
+    const atEdge = reader.type === 'pdf'
+      ? (dir > 0 ? reader.page >= reader.doc.numPages : reader.page <= 1)
+      : (dir > 0 ? reader.location?.atEnd : reader.location?.atStart);
+    if (!NC.readerAppearance.motionAllowed() || focusMode || atEdge) {
+      visualDone = true; perform(); return;
     }
     const frame = $('#book-frame');
+    const spread = showsTwoPages(reader);
     overlay = document.createElement('div');
-    overlay.className = 'flip ' + (dir > 0 ? 'flip-next' : 'flip-prev');
+    overlay.className = 'flip ' + (dir > 0 ? 'flip-next' : 'flip-prev') + (spread ? ' flip-spread' : '');
+    overlay.setAttribute('aria-hidden', 'true');
     frame.appendChild(overlay);
-    // On change la page quand la feuille est à moitié soulevée
-    turnTimer = setTimeout(() => { Promise.resolve().then(turn).catch(console.error); }, 300);
-    finishTimer = setTimeout(finish, 720);
+    // Envoi immédiat au moteur pour respecter l’ordre des commandes.
+    finishTimer = setTimeout(() => { overlay?.remove(); visualDone = true; maybeFinish(); }, 445);
+    perform();
   }
 
   /* En défilement vertical (n°3), pas d'animation de feuille : le
      changement de section suit le geste de défilement, sans théâtre. */
-  const goNext = () => { if (!ctl) return; hideTransient(); if (ctl.type === 'epub' && ctl.flow === 'scrolled') { ctl.next(); return; } flip(1, () => ctl.next()); };
-  const goPrev = () => { if (!ctl) return; hideTransient(); if (ctl.type === 'epub' && ctl.flow === 'scrolled') { ctl.prev(); return; } flip(-1, () => ctl.prev()); };
+  const goNext = () => { if (!ctl || closing) return; hideTransient(); if (ctl.type === 'epub' && ctl.flow === 'scrolled') { ctl.next(); return; } flip(1, () => ctl.next()); };
+  const goPrev = () => { if (!ctl || closing) return; hideTransient(); if (ctl.type === 'epub' && ctl.flow === 'scrolled') { ctl.prev(); return; } flip(-1, () => ctl.prev()); };
 
   function closeReadingPop(kind, restore = false) {
     const pop = $(`#${kind}-pop`);
@@ -1956,7 +1981,7 @@ NC.reader = (() => {
       spreadBtn.disabled = scrolled; // la vue double n'a pas de sens en défilement
       spreadBtn.title = scrolled ? 'Vue double indisponible en défilement vertical' : (ctl && ctl.spread === 'always' ? 'Passer en vue simple page' : 'Passer en vue double page');
     }
-    $('#spine-line').hidden = scrolled || !ctl || ctl.spread !== 'always';
+    updateSpineLine();
   }
 
   async function toggleFlow() {
@@ -2008,6 +2033,7 @@ NC.reader = (() => {
       b.addEventListener('click', () => { closeReadingPop('theme', true); chooseTheme(key); });
       body.appendChild(b);
     }
+    NC.readerAppearance.options(body);
     showReadingPop('theme');
   }
 
@@ -2023,11 +2049,13 @@ NC.reader = (() => {
   }
 
   async function toggleSpread() {
-    if (!ctl) return;
-    const mode = ctl.spread === 'always' ? 'none' : 'always';
-    await ctl.setSpread(mode);
+    const reader = ctl;
+    if (!reader) return;
+    const mode = reader.spread === 'always' ? 'none' : 'always';
+    await reader.setSpread(mode);
+    if (ctl !== reader || closing) return;
     NC.db.putSetting('spread', mode).catch(() => {});
-    $('#spine-line').hidden = mode !== 'always';
+    updateSpineLine();
     updateSpreadBtn();
   }
 
@@ -2089,6 +2117,7 @@ NC.reader = (() => {
 
   async function closeReader(silent, discard) {
     finishFlip?.();
+    NC.readerAppearance.close();
     const bookId = current?.id;
     const returnToNotebook = notebookVisit;
     openGen++; // toute ouverture encore en vol devient périmée
