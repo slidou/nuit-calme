@@ -10,6 +10,9 @@ Nuit Calme est une liseuse web installable pour les fichiers EPUB et PDF. Elle p
 - Le stockage de lecture repose sur IndexedDB. Les mises à jour normales du site ne requièrent pas de vider ce stockage.
 - Pour un PDF sans défilement, choisir « Page entière » et 100 % dans les réglages de lecture. Les modes Largeur/Hauteur et le zoom peuvent nécessiter un défilement ; Ctrl+molette et le pincement conservent le point visé.
 
+- Sélectionner un passage en EPUB ou PDF, puis choisir Souligner ou Note. Cliquer sur un surlignage existant permet d'y joindre une note ou de changer sa couleur sans créer de doublon. Les annotations restent disponibles dans le carnet.
+- « Ressources ebooks », à côté des packs, présente des sites externes pour trouver de nouvelles lectures ; aucun téléchargement automatique.
+
 ## Architecture
 
 Application web statique HTML/CSS/JavaScript :

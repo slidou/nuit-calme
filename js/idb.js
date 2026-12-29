@@ -192,7 +192,7 @@ NC.db = (() => {
     }));
   }
 
-  function saveForBook(name, rows, bookId, matchesExisting, epoch) {
+  function saveForBook(name, rows, bookId, matchesExisting, epoch, rejectExisting = false) {
     return open().then((db) => new Promise((resolve, reject) => {
       const stores = epoch === undefined ? ['books', name] : ['books', name, 'settings'];
       const t = db.transaction(stores, 'readwrite');
@@ -220,7 +220,11 @@ NC.db = (() => {
           const request = store.index('bookId').getAll(bookId);
           request.onsuccess = () => write(() => {
             saved = request.result.find(matchesExisting);
-            if (!saved) {
+            if (rejectExisting) {
+              if (saved) throw new DOMException('Passage d\u00e9j\u00e0 annot\u00e9', 'ConstraintError');
+              for (const row of rows) store.add(row);
+              saved = rows;
+            } else if (!saved) {
               saved = rows[0];
               store.put(saved);
             }
@@ -588,6 +592,7 @@ NC.db = (() => {
         .sort((a, b) => a.createdAt - b.createdAt)),
     putAnnotation: (a, epoch) => notifyReader(saveForBook('annotations', [a], a.bookId, undefined, epoch), a.bookId),
     putAnnotations: (bookId, rows, epoch) => notifyReader(saveForBook('annotations', rows, bookId, undefined, epoch), bookId),
+    addAnnotations: (bookId, rows, overlaps, epoch) => notifyReader(saveForBook('annotations', rows, bookId, overlaps, epoch, true), bookId),
     patchAnnotation: (id, fields, bookId, expectation, epoch) => notifyReader(update('annotations', id, (row) => {
       if (!row || (bookId !== undefined && row.bookId !== bookId)) return;
       if (expectation && row.note !== expectation.note) {

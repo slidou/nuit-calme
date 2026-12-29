@@ -18,6 +18,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Nuit Calme">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/library-controls.css">
 </head>
 <body>
 
@@ -31,59 +32,100 @@
       </div>
       <p class="tagline">Liseuse EPUB &amp; PDF — votre bibliothèque, en toute intimité.</p>
     </div>
-    <div class="lib-actions">
-      <button id="btn-notebook" class="btn" type="button">Carnet</button>
-      <button id="btn-reading-stats" class="btn" type="button">Activité</button>
-      <!-- PWA (V2.23) : caché tant que le navigateur n'a pas proposé
-           l'installation — ou tant que le visiteur n'est pas sur iOS,
-           où le bouton explique le geste (Partager → écran d'accueil). -->
-      <button id="btn-install" class="btn" type="button" hidden
-              title="Installer Nuit Calme — icône sur l'écran d'accueil, plein écran">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>
-        <span class="bi-label">Installer l'app</span>
-      </button>
-      <button id="btn-packs" class="btn" type="button" title="Parcourir les packs de livres proposés par le site">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h4.4v15H4.5z"/><path d="M10.6 6.8h4.4v12.7h-4.4z"/><path d="M16.7 9.2h3.3v10.3h-3.3z"/></svg>
-        Packs de livres
-      </button>
-      <!-- Sauvegarde (V2.25) : tout vit dans le navigateur — ce bouton
-           rassemble la bibliothèque entière dans un fichier, et rend
-           tout à partir d'un fichier. -->
-      <button id="btn-backup" class="btn" type="button" title="Exporter ou restaurer la sauvegarde de toute la bibliothèque">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16"/><path d="M5.5 7.5v10a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-10"/><path d="M9.5 11.5h5"/></svg>
-        Sauvegarde
-      </button>
-      <button id="btn-add" class="btn btn-gold" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        Ajouter un livre
-      </button>
-    </div>
+    <button id="btn-add" class="btn btn-gold lib-add" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Ajouter un livre
+    </button>
+    <nav class="lib-actions" aria-label="Actions de la bibliothèque">
+      <div class="lib-action-group" role="group" aria-labelledby="lib-actions-reading">
+        <span class="lib-control-label" id="lib-actions-reading">Mes lectures</span>
+        <div class="lib-action-buttons">
+          <button id="btn-notebook" class="btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h13v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 0v16M11 8h5m-5 4h5"/></svg>
+            Carnet
+          </button>
+          <button id="btn-reading-stats" class="btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 16v-4m6 4V5m6 11V9"/></svg>
+            Activité
+          </button>
+        </div>
+      </div>
+      <div class="lib-action-group" role="group" aria-labelledby="lib-actions-discover">
+        <span class="lib-control-label" id="lib-actions-discover">Découvrir</span>
+        <div class="lib-action-buttons">
+          <button id="btn-packs" class="btn" type="button" title="Parcourir les packs de livres proposés par le site">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h4.4v15H4.5z"/><path d="M10.6 6.8h4.4v12.7h-4.4z"/><path d="M16.7 9.2h3.3v10.3h-3.3z"/></svg>
+            Packs de livres
+          </button>
+          <button id="btn-ebook-resources" class="btn" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c-4 4-4 12 0 16m0-16c4 4 4 12 0 16"/></svg>
+            Ressources ebooks
+          </button>
+        </div>
+      </div>
+      <div class="lib-action-group" role="group" aria-labelledby="lib-actions-manage">
+        <span class="lib-control-label" id="lib-actions-manage">Ma bibliothèque</span>
+        <div class="lib-action-buttons">
+          <button id="btn-backup" class="btn" type="button" title="Exporter ou restaurer la sauvegarde de toute la bibliothèque">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16"/><path d="M5.5 7.5v10a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-10"/><path d="M9.5 11.5h5"/></svg>
+            Sauvegarde
+          </button>
+          <!-- Même disponibilité conditionnelle que précédemment. -->
+          <button id="btn-install" class="btn" type="button" hidden
+                  title="Installer Nuit Calme – icône sur l’écran d’accueil, plein écran">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>
+            <span class="bi-label">Installer l'app</span>
+          </button>
+        </div>
+      </div>
+    </nav>
   </header>
 
   <!-- Filtres (V2.14) : statut de lecture et groupes, à compteurs -->
   <section id="lib-filters" class="lib-filters" aria-label="Filtres de la bibliothèque">
     <!-- Recherche & tri (V2.16) : retrouver un livre, choisir l'ordre -->
-    <div class="lib-tools">
-      <input id="lib-search" type="search" autocomplete="off" spellcheck="false"
-             placeholder="Rechercher un titre ou un auteur…"
-             aria-label="Rechercher dans la bibliothèque par titre ou auteur">
-      <div id="lib-view" role="group" aria-label="Présentation de la bibliothèque">
-        <button id="lib-view-classic" type="button" aria-pressed="true">Classique</button>
-        <button id="lib-view-shelf" type="button" aria-pressed="false">Étagères</button>
+    <div class="lib-filter-panel">
+      <div class="lib-tools">
+        <div class="lib-search-wrap">
+          <label for="lib-search" class="lib-control-label">Rechercher</label>
+          <div class="lib-search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4 4"/></svg>
+            <input id="lib-search" type="search" autocomplete="off" spellcheck="false"
+                   placeholder="Un titre, un auteur…"
+                   aria-label="Rechercher dans la bibliothèque par titre ou auteur">
+          </div>
+        </div>
+        <div class="lib-view-wrap">
+          <span class="lib-control-label">Vue</span>
+          <div id="lib-view" role="group" aria-label="Présentation de la bibliothèque">
+            <button id="lib-view-classic" type="button" aria-pressed="true">Classique</button>
+            <button id="lib-view-shelf" type="button" aria-pressed="false">Étagères</button>
+          </div>
+        </div>
+        <div class="lib-sort-wrap">
+          <label for="lib-sort" class="lib-control-label">Trier par</label>
+          <div class="lib-sort">
+            <select id="lib-sort" aria-label="Trier les livres par">
+              <option value="lastread">Dernière lecture</option>
+              <option value="added">Ajout</option>
+              <option value="title">Titre</option>
+              <option value="author">Auteur</option>
+            </select>
+            <button id="lib-sort-dir" class="sort-dir" type="button" title="Inverser le sens du tri">Récent d'abord</button>
+          </div>
+        </div>
       </div>
-      <div class="lib-sort">
-        <select id="lib-sort" aria-label="Trier les livres par">
-          <option value="lastread">Dernière lecture</option>
-          <option value="added">Ajout</option>
-          <option value="title">Titre</option>
-          <option value="author">Auteur</option>
-        </select>
-        <button id="lib-sort-dir" class="sort-dir" type="button" title="Inverser le sens du tri">Récent d’abord</button>
+      <div class="lib-facet-row">
+        <div class="lib-facet">
+          <span class="lib-control-label">État de lecture</span>
+          <div class="filter-group" id="filter-status" role="group" aria-label="Filtrer par statut de lecture"></div>
+        </div>
+        <div class="lib-facet lib-facet-groups">
+          <span class="lib-control-label">Groupes</span>
+          <div class="filter-group" id="filter-groups" role="group" aria-label="Filtrer par groupe"></div>
+        </div>
       </div>
     </div>
-    <div class="filter-group" id="filter-status" role="group" aria-label="Filtrer par statut de lecture"></div>
-    <div class="filter-sep" aria-hidden="true"></div>
-    <div class="filter-group" id="filter-groups" role="group" aria-label="Filtrer par groupe"></div>
   </section>
 
   <!-- Objectif de lecture (V2.24) : un cap qu'on se choisit — N livres
@@ -129,6 +171,40 @@
     <span class="foot-dot" aria-hidden="true"></span> Vos livres restent dans ce navigateur <span aria-hidden="true">·</span> <span id="lib-count" role="status">0 livre</span> <span aria-hidden="true">·</span> <button id="foot-backup" class="foot-backup" type="button" hidden></button>
   </footer>
 </main>
+
+<!-- Ressources ebooks : liens éditoriaux statiques. Ajouter ici de nouvelles
+     sources vérifiées (https), sans charger de contenu ni de pisteur externe. -->
+<dialog id="ebook-resources" aria-labelledby="ebook-resources-title" aria-describedby="ebook-resources-desc">
+  <div class="ebook-resources-header">
+    <div>
+      <p class="lib-control-label">Découvrir</p>
+      <h2 id="ebook-resources-title">Ressources ebooks</h2>
+    </div>
+    <button id="ebook-resources-close" class="icon-btn" type="button" aria-label="Fermer les ressources ebooks" autofocus>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <p id="ebook-resources-desc">Des sites pour trouver de nouvelles lectures à importer dans Nuit Calme.</p>
+  <ul class="ebook-resource-list">
+    <li class="ebook-resource-card">
+      <span class="ebook-resource-symbol" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><path d="M16 9.5c-2.4-1.7-5.5-2-8-1v13.5c2.5-1 5.6-.7 8 1 2.4-1.7 5.5-2 8-1V8.5c-2.5-1-5.6-.7-8 1zM16 9.5v13.5"/></svg>
+      </span>
+      <div class="ebook-resource-body">
+        <p class="ebook-resource-meta">Gratuit · EPUB</p>
+        <h3>Project Gutenberg</h3>
+        <p>Une bibliothèque de livres numériques gratuits, notamment des classiques. Aucun compte n’est nécessaire.</p>
+        <a class="btn btn-gold ebook-resource-link" href="https://www.gutenberg.org/" target="_blank" rel="noopener noreferrer">
+          Consulter le site
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6m0-6-9 9M9 5H5v14h14v-4"/></svg>
+          <span class="ebook-sr-only"> (nouvel onglet)</span>
+        </a>
+        <span class="ebook-resource-domain">gutenberg.org</span>
+      </div>
+    </li>
+  </ul>
+  <p class="ebook-resource-hint">Ouvrez le site, choisissez un EPUB ou un PDF, puis utilisez « Ajouter un livre ». Aucun contenu distant n’est chargé ici. Vérifiez les droits applicables dans votre pays.</p>
+</dialog>
 
 <!-- ══════════════ PACKS DE LIVRES (V2.22) ══════════════
      Des collections préparées par l'hébergeur du site, dans le
@@ -572,6 +648,7 @@
 <script src="js/idb.js"></script>
 <script src="js/library-shelf.js"></script>
 <script src="js/library.js"></script>
+<script src="js/ebook-resources.js"></script>
 <script src="js/goal.js"></script>
 <script src="js/stats-dashboard.js"></script>
 <script src="js/backup.js"></script>

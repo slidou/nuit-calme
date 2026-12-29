@@ -216,6 +216,7 @@ NC.touch = (() => {
           ? t.target.closest('button, a, input, select, textarea, label')
           : null;
         if (el) return; // un outil reste un outil : le clic fera son office
+        if (c.type==='pdf' && c.annotationAtPoint?.(t.clientX,t.clientY)) { ev.preventDefault(); return; }
         ev.preventDefault(); // pas de clic fantôme, pas de double-tap
         if (closePopups(c)) return;
         const r = stage.getBoundingClientRect();
@@ -330,6 +331,7 @@ NC.touch = (() => {
             if (sel && !sel.isCollapsed) return; // un tap qui replie une sélection n'est pas un ordre
           } catch (e) {}
           ev.preventDefault(); // pas de clic fantôme : wireEdgeTurn ne doublera pas
+          if (c.annotationAtPoint?.(t.clientX,t.clientY,doc)) return;
           if (closePopups(c)) return;
           /* Tiers mesurés sur la partie VISIBLE du papier (l'iframe
              interne est plus large que le cadre — deux colonnes epub.js).

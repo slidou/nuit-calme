@@ -195,10 +195,8 @@ NC.reader = (() => {
     /* Vignettes (V2.18) : à l'ouverture, le tiroir d'un PDF s'affiche
        en sommaire si le livre en fournit un, sinon en vignettes. */
     pdfTocMode = (ctl.type === 'pdf' && ctl.toc && ctl.toc.length) ? 'toc' : 'thumbs';
-    /* Menu de sélection : en PDF, « Note » reste masquée (classe
-       copy-only) — pastilles et « Souligner » sont actives depuis le
-       surlignage PDF (n°5). */
-    $('#sel-popup').classList.toggle('copy-only', ctl.type === 'pdf');
+    $('#sel-popup').classList.remove('copy-only');
+    clearAnnotationSelection(ctl);
 
     ctl._onRelocated = onRelocated;
     /* Signets (n°8) : cache du livre courant, chargé une fois par
@@ -478,6 +476,61 @@ NC.reader = (() => {
       if (focus.bottom > bounds.bottom - 8) panel.scrollTop += focus.bottom - bounds.bottom + 8;
       else if (focus.top < bounds.top + 8) panel.scrollTop -= bounds.top + 8 - focus.top;
     }
+  }
+
+  function markAnnotation(reader, ann) {
+    reader._selectedAnn = ann || null;
+    if (reader !== ctl) return;
+    $('#book-frame').querySelectorAll('g[data-nc-ann]').forEach(g=>{
+      if(ann && g.dataset.ncAnn===String(ann.id)) g.dataset.ncSelected='true';
+      else delete g.dataset.ncSelected;
+    });
+  }
+
+  function updateSelectionMode(ann) {
+    const pop=$('#sel-popup'), note=$('#sel-note');
+    pop.dataset.mode=ann?'annotation':'selection';
+    $('#sel-highlight').hidden=!!ann;
+    const label=ann?(ann.note?'Modifier la note':'Ajouter une note'):'Note';
+    note.title=ann?'Annoter ce passage d\u00e9j\u00e0 soulign\u00e9':'Joindre une note personnelle';
+    note.setAttribute('aria-label',label);
+    const icon=note.querySelector('svg');
+    note.replaceChildren(...(icon?[icon]:[]),document.createTextNode(label));
+    $('#sel-colors').setAttribute('aria-label',ann?'Couleur du passage existant':'Couleur du soulignement');
+    $('#sel-colors').querySelectorAll('.sel-dot').forEach(button=>{
+      const key=button.dataset.color, name=NC.HIGHLIGHT_COLORS[key].label.toLowerCase();
+      button.title=(ann?'Recolorer en ':'Souligner en ')+name;
+      button.setAttribute('aria-label',button.title);
+      button.setAttribute('aria-pressed',String(!!ann&&NC.highlightKey(ann.color)===key));
+    });
+  }
+
+  function clearAnnotationSelection(reader) {
+    markAnnotation(reader,null);
+    reader._annotationOpener = null;
+    if(reader===ctl) updateSelectionMode(null);
+  }
+
+  function showSelection(reader,anchor) {
+    if(reader!==ctl||closing) return;
+    clearAnnotationSelection(reader);
+    const pop=$('#sel-popup');
+    pop.hidden=false;
+    NC.placePopover(pop,anchor,{center:true,above:true});
+  }
+
+  function selectAnnotation(reader,ann,anchor,opener) {
+    if (reader!==ctl||closing||!ann) return false;
+    reader.hideSelPopup();
+    markAnnotation(reader,ann);
+    if (opener) reader._annotationOpener = () => opener.isConnected ? opener :
+      $('#book-frame').querySelector('g[data-nc-ann="' + CSS.escape(String(ann.id)) + '"]');
+    updateSelectionMode(ann);
+    const pop=$('#sel-popup');
+    pop.hidden=false;
+    NC.placePopover(pop,anchor,{center:true,above:true});
+    if (opener) NC.focus($('#sel-note'));
+    return true;
   }
 
   function hideTransient() {
@@ -796,7 +849,16 @@ NC.reader = (() => {
        updateBookmarkBtn est appelé à chaque relocation, pose et retrait :
        le ruban ne peut pas rester sur une page sans signet. */
     const ribbon = $('#bookmark-ribbon');
-    if (ribbon) ribbon.hidden = !here;
+    if (ctl?.type === 'pdf') ctl.renderBookmarkRibbons(bookmarkCache);
+    if (ribbon) {
+      ribbon.hidden = !here || ctl?.type === 'pdf';
+      if (!ribbon.hidden) {
+        const frame=$('#book-frame').getBoundingClientRect();
+        const paper=$('#epub-host').getBoundingClientRect();
+        ribbon.style.right=Math.max(10,frame.right-paper.right+10)+'px';
+        ribbon.style.top=Math.max(0,paper.top-frame.top)+'px';
+      }
+    }
   }
 
   let bookmarkWriting = false;
@@ -1289,14 +1351,12 @@ NC.reader = (() => {
       actions.append(go);
       /* Édition du texte d'une note (n°9) : réouvre l'éditeur avec le
          texte existant ; Enregistrer réécrit la note, sans re-rendu. */
-      if (NC.isNote(a)) {
-        const edit = document.createElement('button');
-        edit.className = 'mini-btn';
-        edit.type = 'button';
-        edit.textContent = 'Modifier';
-        edit.addEventListener('click', () => openNoteEditor({ ann: a }));
-        actions.append(edit);
-      }
+      const edit = document.createElement('button');
+      edit.className = 'mini-btn';
+      edit.type = 'button';
+      edit.textContent = NC.isNote(a) ? 'Modifier la note' : 'Ajouter une note';
+      edit.addEventListener('click', () => openNoteEditor({ ann: { ...a } }));
+      actions.append(edit);
       const del = document.createElement('button');
       del.className = 'mini-btn danger';
       del.type = 'button';
@@ -1625,13 +1685,13 @@ NC.reader = (() => {
   let noteDraft = null;
   let noteOpener;
 
-  function openNoteEditor(draft) {
-    noteDraft = draft || null;
+  function openNoteEditor(draft, opener = document.activeElement) {
+    noteDraft = draft ? (draft.ann ? { ann: { ...draft.ann } } : draft) : null;
     if (!noteDraft) return;
     const pop = $('#note-pop');
     const q = $('#note-pop-quote');
     const ta = $('#note-pop-text');
-    noteOpener = document.activeElement;
+    noteOpener = opener;
     const quote = noteDraft.ann ? String(noteDraft.ann.text || '') : String((noteDraft.cap && noteDraft.cap.text) || '');
     q.hidden = !quote;
     q.textContent = quote.length > 240 ? quote.slice(0, 240) + '…' : quote;
@@ -1662,11 +1722,17 @@ NC.reader = (() => {
       const val = String($('#note-pop-text').value || '').trim();
       if (!val) { NC.toast('La note est vide — écrivez quelque chose, ou annulez.', 'error', 2200); return; }
       try {
-        if (noteDraft.ann) await ctl.updateNote(noteDraft.ann, val);
-        else await ctl.addNote(noteDraft.cap, val);
+        const reader=ctl, draft=noteDraft;
+        const saved=draft.ann ? await reader.updateNote(draft.ann,val) : await reader.addNote(draft.cap,val);
+        if (!saved) throw new Error('Note non enregistr\u00e9e');
+        if (reader!==ctl || draft!==noteDraft) return;
         NC.toast(noteDraft.ann ? 'Note modifiée.' : 'Note enregistrée — le passage est repéré sous la ligne.', 'success', 2100);
       } catch (e) {
-        NC.toast('La note n\'a pas pu être enregistrée.', 'error');
+        if (e.name === 'InvalidStateError') {
+          NC.toast('Cette note a été modifiée dans un autre onglet. Copiez votre texte, puis rouvrez la note.', 'error');
+        } else if (e.name !== 'ConstraintError') {
+          NC.toast('La note n\'a pas pu être enregistrée.', 'error');
+        }
         return;
       }
       closeNoteEditor();
@@ -2186,12 +2252,17 @@ NC.reader = (() => {
       refreshReaderTimer = setTimeout(async () => {
         if (ctl !== reader) return;
         try {
-          const [bookmarks] = await Promise.all([
+          const [bookmarks, annotations] = await Promise.all([
             NC.db.bookmarksFor(id),
             reader.restoreHighlights(),
           ]);
           if (ctl !== reader) return;
           bookmarkCache = bookmarks;
+          if(reader._selectedAnn) {
+            const fresh=annotations.find(a=>a.id===reader._selectedAnn.id);
+            if(fresh) { markAnnotation(reader,fresh); updateSelectionMode(fresh); }
+            else reader.hideSelPopup();
+          }
           updateBookmarkBtn();
           if (drawerKind === 'toc') renderToc($('#drawer-body'));
           if (drawerKind === 'notes') renderNotes($('#drawer-body'));
@@ -2251,14 +2322,24 @@ NC.reader = (() => {
     NC.db.getSetting('lastHighlightColor', NC.HIGHLIGHT_DEFAULT)
       .then((v) => { lastHighlightColor = NC.highlightKey(v); updateHighlightSwatch(); })
       .catch(() => {});
-    const applyWith = async (key) => {
-      /* Garde : les pastilles ne doivent jamais lever si le contrôleur
-         courant ne sait pas souligner. */
-      if (!ctl || typeof ctl.addHighlight !== 'function') return;
+    let applyingHighlight=false;
+    const applyWith = async key => {
+      if (!ctl || typeof ctl.addHighlight !== 'function' || applyingHighlight) return;
+      applyingHighlight=true;
+      const reader=ctl, existing=reader._selectedAnn;
       try {
-        const used = await ctl.addHighlight(key);
-        if (used) { lastHighlightColor = used; updateHighlightSwatch(); }
-      } catch (error) { NC.toast('Le soulignement n’a pas pu être enregistré.', 'error'); }
+        const used=existing ? await reader.recolorHighlight(existing,key) : await reader.addHighlight(key);
+        if (used && reader===ctl) {
+          lastHighlightColor=used; updateHighlightSwatch();
+          if (existing && reader._selectedAnn?.id===existing.id) {
+            existing.color=used;
+            updateSelectionMode(existing);
+            NC.toast('Couleur modifi\u00e9e.', 'success',1600);
+          }
+        }
+      } catch(error) {
+        if(error.name!=='ConstraintError') NC.toast('Le soulignement n\u2019a pas pu \u00eatre enregistr\u00e9.', 'error');
+      } finally { applyingHighlight=false; }
     };
     const colRow = $('#sel-colors');
     if (colRow) {
@@ -2276,8 +2357,9 @@ NC.reader = (() => {
     }
     $('#sel-highlight').addEventListener('click', () => applyWith(lastHighlightColor));
     $('#sel-copy').addEventListener('click', async () => {
-      if (ctl && ctl._pendingSel) {
-        try { await navigator.clipboard.writeText(ctl._pendingSel.text); NC.toast('Copié.', 'success', 1600); }
+      if (ctl && (ctl._pendingSel || ctl._selectedAnn)) {
+        const text=ctl._selectedAnn?.text || ctl._pendingSel?.text;
+        try { await navigator.clipboard.writeText(text); NC.toast('Copié.', 'success', 1600); }
         catch (e) { NC.toast('Copie impossible.', 'error', 1600); }
         ctl.hideSelPopup();
       }
@@ -2287,18 +2369,20 @@ NC.reader = (() => {
        alors), puis l'éditeur s'ouvre — tourner une page pendant la
        rédaction ne perd ni le texte ni la localisation. */
     $('#sel-note').addEventListener('click', () => {
-      if (!ctl || ctl.type !== 'epub') return;
-      const cap = ctl.captureSelection();
+      if (!ctl || typeof ctl.captureSelection !== 'function') return;
+      const ann=ctl._selectedAnn, cap=ann?null:ctl.captureSelection();
+      const opener=ctl._annotationOpener || $('#stage');
       ctl.hideSelPopup();
-      if (!cap) { NC.toast('Le passage n\'a pas pu être localisé.', 'error', 2200); return; }
-      openNoteEditor({ cap });
+      if (ann) { openNoteEditor({ann},opener); return; }
+      if (!cap) { NC.toast('Le passage n\u2019a pas pu \u00eatre localis\u00e9.', 'error',2200); return; }
+      openNoteEditor({cap});
     });
     $('#note-cancel').addEventListener('click', closeNoteEditor);
     $('#note-save').addEventListener('click', saveNote);
     // clic ailleurs → fermer menus
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#sel-popup')) {
-        if (!$('#sel-popup').hidden && ctl && ctl._pendingSel) ctl.hideSelPopup();
+        if (!$('#sel-popup').hidden && ctl && (ctl._pendingSel || ctl._selectedAnn)) ctl.hideSelPopup();
       }
       if (!e.target.closest('#font-pop, #btn-font')) closeReadingPop('font');
       if (!e.target.closest('#theme-pop, #btn-theme')) closeReadingPop('theme');
@@ -2339,6 +2423,13 @@ NC.reader = (() => {
         return;
       }
       if (e.key === 'Escape') {
+        if (ctl && !$('#sel-popup').hidden) {
+          const opener = ctl._annotationOpener;
+          ctl.hideSelPopup();
+          if (opener || tgt?.closest?.('#sel-popup')) NC.focus(opener, $('#stage'));
+          e.preventDefault();
+          return;
+        }
         if (closeReadingPop('font', true) || closeReadingPop('theme', true)) return;
         hideTransient();
         if (focusMode) applyFocus(false);
@@ -2476,7 +2567,7 @@ NC.reader = (() => {
   }
 
   return {
-    init, open, close, goNext, goPrev,
+    init, open, close, goNext, goPrev, showSelection, selectAnnotation, clearAnnotationSelection,
     onContentKey: (event) => handleReadingKey?.(event, true),
     onReadingGesture: readingGesture,
     closeReadingPop, changeFontSize,

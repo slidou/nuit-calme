@@ -14,13 +14,14 @@
 
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `nuit-calme:${SCOPE}:`;
-const CACHE = CACHE_PREFIX + 'v4.2.2-reader.2';
+const CACHE = CACHE_PREFIX + 'v4.2.3-annotations.2';
 
 const PRECACHE = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/style.css',
+  'css/library-controls.css',
   'js/util.js',
   'js/reading-stats.js',
   'js/reading-tracker.js',
@@ -29,6 +30,7 @@ const PRECACHE = [
   'js/idb.js',
   'js/library-shelf.js',
   'js/library.js',
+  'js/ebook-resources.js',
   'js/goal.js',
   'js/stats-dashboard.js',
   'js/backup.js',

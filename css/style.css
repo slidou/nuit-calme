@@ -213,14 +213,17 @@ img{ display:block; }
 .foot-dot{ width:5px; height:5px; border-radius:50%; background:var(--gold-dim); flex:none; }
 
 /* ═══════════════ LECTEUR ═══════════════ */
+/* On wide screens the two side tracks reserve equal room for the tools. */
+#view-reader{ --reader-safe-inline:max(var(--safe-l), var(--safe-r)); }
 .reader-top{
-  display:flex; align-items:center; gap:14px;
-  padding:calc(10px + var(--safe-t)) calc(18px + var(--safe-r)) 10px calc(18px + var(--safe-l));
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(136px,calc(100% - 1144px),37rem) minmax(0,1fr);
+  align-items:center; gap:0 12px;
+  padding:calc(10px + var(--safe-t)) calc(18px + var(--reader-safe-inline)) 10px;
   border-bottom:1px solid var(--line-soft);
   background:rgba(13,14,16,.85);
   z-index:30;
 }
-.reader-title{ flex:1; min-width:0; text-align:center; }
+.reader-title{ min-width:0; text-align:center; }
 #reader-book-title{
   font-family:var(--serif); font-weight:600; font-size:17px; color:var(--ink);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
@@ -229,7 +232,7 @@ img{ display:block; }
   margin-top:1px; font-size:11px; color:var(--ink-faint); letter-spacing:.06em;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
-.reader-actions{ display:flex; gap:2px; min-width:0; }
+.reader-actions{ display:flex; gap:2px; min-width:0; justify-self:end; }
 .reader-actions .icon-btn, #btn-back{ flex:none; }
 
 /* Scène & livre */
@@ -358,8 +361,8 @@ body[data-book-theme="sepia"] #pdf-stage .nc-pdf-page{
    signet y correspond (EPUB : même page de section ; PDF : même page).
    Décoratif : pointer-events none, et la captures html2canvas ne le
    peint pas (il vit hors des calques de soulignages). */
-#bookmark-ribbon{
-  position:absolute; top:0; right:34px; width:30px; height:46px;
+#bookmark-ribbon, .nc-page-bookmark{
+  position:absolute; top:0; right:10px; width:min(30px,10%); height:46px;
   z-index:6; pointer-events:none;
   background:linear-gradient(180deg, #dfb75c 0%, #c8a24b 55%, #a9853a 100%);
   clip-path:polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
@@ -368,6 +371,7 @@ body[data-book-theme="sepia"] #pdf-stage .nc-pdf-page{
   transition:opacity .18s ease, transform .18s ease;
 }
 #bookmark-ribbon[hidden]{ display:none; }
+.nc-page-bookmark{display:block;right:9px;max-height:12%;}
 body[data-book-theme="paper"] #bookmark-ribbon,
 body[data-book-theme="sepia"] #bookmark-ribbon{
   filter:drop-shadow(0 2px 3px rgba(60,40,10,.35));
@@ -389,16 +393,17 @@ body[data-book-theme="sepia"] #bookmark-ribbon{
 
 /* Pied du lecteur */
 .reader-bottom{
-  display:flex; align-items:center; gap:16px;
-  padding:12px calc(70px + var(--safe-r)) calc(16px + var(--safe-b)) calc(70px + var(--safe-l));
+  display:grid; grid-template-columns:min(24%,15rem) minmax(0,1fr) min(24%,15rem);
+  align-items:center; gap:16px;
+  padding:12px calc(70px + var(--reader-safe-inline)) calc(16px + var(--safe-b));
   border-top:1px solid var(--line-soft);
   background:rgba(13,14,16,.85);
   z-index:30;
 }
 .pos-label{ font-size:12px; color:var(--ink-dim); min-width:0; letter-spacing:.03em; }
-#pos-label{ flex:0 1 34%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#pos-label{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pos-label.pct{ text-align:right; }
-#progress{ flex:1; min-width:0; appearance:none; -webkit-appearance:none; height:26px; border-radius:2px;
+#progress{ width:100%; margin-inline:0; min-width:0; appearance:none; -webkit-appearance:none; height:26px; border-radius:2px;
   background:linear-gradient(#2b2c33,#2b2c33) center / 100% 3px no-repeat; cursor:pointer; }
 #progress::-webkit-slider-thumb{
   -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
@@ -734,11 +739,11 @@ body:has(#view-reader:not([hidden])) #toasts{ bottom:calc(52px + var(--safe-b));
   .lib-header{ padding:calc(28px + var(--safe-t)) calc(24px + var(--safe-r)) 18px calc(24px + var(--safe-l)); }
   .grid{ grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:22px 18px; padding:8px calc(24px + var(--safe-r)) 24px calc(24px + var(--safe-l)); }
   .lib-foot{ padding:12px calc(24px + var(--safe-r)) calc(18px + var(--safe-b)) calc(24px + var(--safe-l)); }
-  #stage{ padding:14px calc(8px + var(--safe-r)) 14px calc(8px + var(--safe-l)); }
-  .reader-top{ padding:calc(8px + var(--safe-t)) calc(10px + var(--safe-r)) 8px calc(10px + var(--safe-l)); }
+  #stage{ padding:14px calc(8px + var(--reader-safe-inline)); }
+  .reader-top{ padding:calc(8px + var(--safe-t)) calc(10px + var(--reader-safe-inline)) 8px; }
   .reader-actions .icon-btn{ width:34px; height:34px; }
-  .reader-bottom{ padding:10px calc(18px + var(--safe-r)) calc(12px + var(--safe-b)) calc(18px + var(--safe-l)); }
-  .pos-label{ min-width:70px; font-size:11px; }
+  .reader-bottom{ padding:10px calc(18px + var(--reader-safe-inline)) calc(12px + var(--safe-b)); }
+  .pos-label{ font-size:11px; }
   .brand h1{ font-size:30px; }
   .tagline{ font-size:12px; }
   #nav-prev{ left:4px; } #nav-next{ right:4px; }
@@ -813,6 +818,11 @@ body[data-focus="on"] #view-reader.focus-reveal .edge-nav{ opacity:1; pointer-ev
    les pastilles et « Souligner » sont actives depuis le surlignage
    PDF. La classe est posée à l'ouverture du livre. */
 #sel-popup.copy-only #sel-note{ display:none; }
+#sel-popup[data-mode="annotation"] #sel-highlight{ display:none; }
+#sel-popup .sel-dot[aria-pressed="true"]{ outline:2px solid var(--gold-soft); outline-offset:2px; }
+#book-frame g[data-nc-selected="true"] rect:not(.nc-note-underline),
+#book-frame g[data-nc-ann]:focus-visible rect{ stroke:currentColor; stroke-width:1px; vector-effect:non-scaling-stroke; }
+#book-frame g[data-nc-selected="true"], #book-frame g[data-nc-ann]:focus-visible{ color:#a16c20; }
 /* Calque des surlignages PDF (n°5) : SVG par page, au-dessus de la
    couche texte ; rect en pourcentages → suit zoom et re-rendus sans
    recalcul. pointer-events:none : la sélection passe au travers. */
@@ -1016,18 +1026,25 @@ body[data-flow="scrolled"] #epub-host .epub-container::-webkit-scrollbar-thumb:h
 .hist-dwell{ font-size:11px; color:var(--ink-faint); flex:none; font-style:italic; }
 .mini-btn.confirm{ color:#f2b0a3; border-color:rgba(201,106,90,.6); }
 
-/* ═══ Barre du haut : deux outils de plus (signet, passages) ═══
-   Sur les petits écrans, on resserre avant de masquer — et le plein
-   écran, doublonné par le navigateur mobile, sort en premier. */
+/* Put the controls on their own row before they run into the title. */
+@media (max-width: 1330px){
+  .reader-top{
+    grid-template-columns:minmax(40px,1fr) minmax(0,calc(100% - 104px)) minmax(40px,1fr);
+    row-gap:4px; padding-block-end:5px;
+  }
+  .reader-actions{ grid-column:1 / -1; justify-self:center; justify-content:center; flex-wrap:wrap; }
+}
 @media (max-width: 680px){
-  .reader-top{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; padding-bottom:5px; }
-  .reader-title{ text-align:left; }
   .reader-actions{
-    grid-column:1 / -1; display:grid; grid-template-columns:repeat(auto-fit, minmax(39px, 1fr));
-    gap:2px; justify-items:center;
+    justify-self:stretch; display:grid; grid-template-columns:repeat(auto-fit, minmax(39px, 1fr));
+    justify-items:center;
   }
   .reader-actions .icon-btn, #btn-back{ width:39px; height:40px; }
   .reader-bottom{ gap:9px; }
+  #pos-label{
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+    white-space:normal; line-height:1.15;
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════

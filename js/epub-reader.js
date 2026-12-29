@@ -58,6 +58,7 @@ NC.openEpub = async function (rec, opts) {
 
   /* Cache des annotations du livre courant (avec start/end/sectionIndex) */
   let annCache = [];
+  const annotationsByGroup = new WeakMap();
   let stableAnchor = null;
   let anchorScroll = '';
   let reflowPending = 0;
@@ -188,6 +189,8 @@ NC.openEpub = async function (rec, opts) {
           const sel = contents.window.getSelection();
           if (sel && !sel.isCollapsed) return; // une sélection n'est pas un tourne-page
         } catch (e) {}
+        if (ctl.annotationAtPoint(ev.clientX,ev.clientY,doc)) { ev.preventDefault(); return; }
+        if (!NC.$('#sel-popup').hidden) { ctl.hideSelPopup(); return; }
         const w = contents.window.innerWidth || 0;
         if (!w) return;
         const edge = Math.max(70, w * 0.12);
@@ -640,6 +643,9 @@ NC.openEpub = async function (rec, opts) {
     const text = sel ? String(sel).trim() : '';
     if (!text) return;
     ctl._pendingSel = { cfi, text };
+    const cap = captureLiveSelection();
+    if (!cap) { ctl.hideSelPopup(); return; }
+    ctl._pendingSel.cap = cap;
 
     let anchor = host.getBoundingClientRect();
     try {
@@ -654,14 +660,20 @@ NC.openEpub = async function (rec, opts) {
           top: fr.top + rect.top, bottom: fr.top + rect.bottom };
       }
     } catch (e) {}
-    const pop = NC.$('#sel-popup');
-    pop.hidden = false;
-    NC.placePopover(pop, anchor, { center: true, above: true });
+    const overlap = annCache.filter(a=>overlaps(a,cap));
+    if (overlap.length) {
+      ctl.hideSelPopup();
+      NC.toast('Ce passage contient d\u00e9j\u00e0 un soulignage. Cliquez sur lui pour le modifier.', 'info');
+      if (overlap.length===1) NC.reader.selectAnnotation(ctl,overlap[0],anchor);
+      return;
+    }
+    NC.reader.showSelection(ctl,anchor);
   }
 
   ctl.hideSelPopup = () => {
     NC.$('#sel-popup').hidden = true;
     ctl._pendingSel = null;
+    NC.reader.clearAnnotationSelection(ctl);
     /* Vue double = deux iframes : nettoyer la sélection PARTOUT,
        pas seulement sur la première. */
     try {
@@ -830,16 +842,27 @@ NC.openEpub = async function (rec, opts) {
      - note = voile fin + trait net SOUS la ligne, façon crayon :
        impossible à rater, distinct du surlignage (couleur bleue par
        défaut), et qui ne « barre » plus le mot. */
-  function drawRange(svg, range, annId, hex, note) {
+  function drawRange(svg, range, annot, hex, note) {
     const doc = (range.startContainer && range.startContainer.ownerDocument)
       || (range.commonAncestorContainer && range.commonAncestorContainer.ownerDocument)
       || document;
     const ink = inkMetricsFor(range, doc);
     const g = document.createElementNS(SVG_NS, 'g');
-    g.setAttribute('data-nc-ann', annId);
+    g.setAttribute('data-nc-ann',annot.id);
+    if (ctl._selectedAnn?.id===annot.id) g.dataset.ncSelected='true';
+    g.setAttribute('role','button');
+    g.setAttribute('tabindex','0');
+    g.setAttribute('aria-label',(note?'Note : ':'Soulignage : ')+String(annot.text||'').slice(0,120));
+    g.addEventListener('keydown',ev=>{
+      if(ev.key!=='Enter'&&ev.key!==' ') return;
+      ev.preventDefault(); ev.stopPropagation();
+      const rect=Array.from(g.querySelectorAll('rect')).map(r=>r.getBoundingClientRect())
+        .find(r=>r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight);
+      if(rect) NC.reader.selectAnnotation(ctl,annot,rect,g);
+    });
     g.setAttribute('fill', hex || NC.highlightHex(NC.HIGHLIGHT_DEFAULT));
     const veil = document.createElementNS(SVG_NS, 'g');
-    veil.setAttribute('fill-opacity', note ? '0.28' : '0.38'); // voile fin vs voile plein
+    veil.setAttribute('fill-opacity', note && annot.marker !== 'highlight' ? '0.28' : '0.38'); // voile fin vs voile plein
     g.appendChild(veil);
     let bars = null;
     if (note) {
@@ -848,7 +871,22 @@ NC.openEpub = async function (rec, opts) {
       g.appendChild(bars);
     }
     const seen = new Set();
-    const rects = range.getClientRects();
+    const rects = [];
+    const scope = range.commonAncestorContainer;
+    const walker = doc.createTreeWalker(scope.nodeType===3 ? scope.parentNode : scope, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node=walker.nextNode())) {
+      if (!node.nodeValue?.trim() || !range.intersectsNode(node)) continue;
+      let start=range.startContainer===node ? range.startOffset : 0;
+      let end=range.endContainer===node ? range.endOffset : node.length;
+      if (range.comparePoint(node,end)<0 || range.comparePoint(node,start)>0) continue;
+      while(start<end && /\s/u.test(node.nodeValue[start])) start++;
+      while(end>start && /\s/u.test(node.nodeValue[end-1])) end--;
+      if(end<=start) continue;
+      const sub=doc.createRange();
+      sub.setStart(node,start); sub.setEnd(node,end);
+      rects.push(...sub.getClientRects());
+    }
     for (const rc of rects) {
       const w = Math.round(rc.width), h = Math.round(rc.height);
       if (w < 1 || h < 1) continue;
@@ -884,7 +922,10 @@ NC.openEpub = async function (rec, opts) {
         bars.appendChild(b);
       }
     }
-    if (g.firstChild && (veil.firstChild || (bars && bars.firstChild))) svg.appendChild(g);
+    if (veil.firstChild || bars?.firstChild) {
+      annotationsByGroup.set(g, annot);
+      svg.appendChild(g);
+    }
   }
 
   /* Migration des annotations de l'ancien format (CFI seul) :
@@ -938,7 +979,7 @@ NC.openEpub = async function (rec, opts) {
       if (a.sectionIndex !== secIdx || typeof a.start !== 'number') continue;
       const range = rangeFromOffsets(doc, a.start, a.end);
       if (!range) continue;
-      drawRange(svg, range, a.id, NC.highlightHex(a.color), NC.isNote(a));
+      drawRange(svg, range, a, NC.highlightHex(a.color), NC.isNote(a));
     }
   }
 
@@ -955,7 +996,7 @@ NC.openEpub = async function (rec, opts) {
      capturent ainsi les coordonnées AVANT toute action ultérieure
      (fermeture du popup, tourne-page pendant la rédaction…).
      Retour : { sectionIndex, start, end, text, cfi } — ou null. */
-  ctl.captureSelection = () => {
+  function captureLiveSelection() {
     if (!ctl._rendition) return null;
     let view = null, range = null, selText = (ctl._pendingSel && ctl._pendingSel.text) || '';
     const views = [];
@@ -978,11 +1019,6 @@ NC.openEpub = async function (rec, opts) {
       start = offsetAt(view.contents.document, range.startContainer, range.startOffset);
       end = offsetAt(view.contents.document, range.endContainer, range.endOffset);
     }
-    // filet de sécurité : localisation par le texte
-    if (view && (start == null || end == null || !(end > start))) {
-      const off = offsetsOfRange(view.contents.document, textSearchRange(view.contents.document, selText));
-      if (off) { start = off.start; end = off.end; }
-    }
     if (!view || start == null || end == null || !(end > start)) return null;
     return {
       sectionIndex: view.index,
@@ -991,37 +1027,71 @@ NC.openEpub = async function (rec, opts) {
       text: String(selText).slice(0, 400),
       cfi: (ctl._pendingSel && ctl._pendingSel.cfi) || '',
     };
-  };
+  }
+  ctl.captureSelection = () => ctl._pendingSel?.cap || captureLiveSelection();
 
   /* Souligne la sélection courante. `colorKey` : clé de NC.HIGHLIGHT_COLORS
      (ajout n°8) — « or » par défaut, repli pour toute valeur inconnue.
      La dernière couleur utilisée est mémorisée (réglage global). */
-  ctl.addHighlight = async (colorKey) => {
-    if (!ctl._rendition) return null;
-    const cap = ctl.captureSelection();
-    if (!cap) {
-      ctl.hideSelPopup();
-      NC.toast('Le passage n\'a pas pu être souligné.', 'error', 2200);
-      return null;
+  function overlaps(a,b) {
+    if (Number.isFinite(a.start) && Number.isFinite(a.end) &&
+        Number.isFinite(b.start) && Number.isFinite(b.end)) {
+      return a.sectionIndex===b.sectionIndex && a.start<b.end && b.start<a.end;
     }
-    const ann = {
-      id: crypto.randomUUID(),
-      bookId: rec.id,
-      sectionIndex: cap.sectionIndex,
-      start: cap.start,
-      end: cap.end,
-      text: cap.text,
-      cfi: cap.cfi,
-      color: NC.highlightKey(colorKey),
-      createdAt: Date.now(),
-    };
-    await NC.db.putAnnotation(ann, opts.epoch);
-    annCache.push(ann);
-    NC.db.putSetting('lastHighlightColor', ann.color).catch(() => {});
-    redrawSection(ann.sectionIndex);
-    ctl.hideSelPopup();
-    NC.toast('Passage souligné en ' + NC.HIGHLIGHT_COLORS[ann.color].label.toLowerCase() + '.', 'success', 2000);
-    return ann.color;
+    return !!a.cfi && a.cfi===b.cfi;
+  }
+
+  ctl.annotationAtPoint = (x,y,doc) => {
+    if (!doc?.defaultView?.frameElement) return false;
+    const frame=doc.defaultView.frameElement;
+    const bounds=frame.getBoundingClientRect();
+    const px=x+bounds.left, py=y+bounds.top;
+    const overlay=frame.parentElement?.querySelector('svg.nc-ann') ||
+      ctl._rendition?.views()?.find?.(v=>v.iframe===frame)?.__ncOverlay;
+    if(!overlay) return false;
+    const groups=Array.from(overlay.querySelectorAll('g[data-nc-ann]')).reverse();
+    for(const g of groups) {
+      const hit=Array.from(g.querySelectorAll('rect')).map(r=>r.getBoundingClientRect())
+        .find(r=>px>=r.left&&px<=r.right&&py>=r.top&&py<=r.bottom);
+      const ann=hit && annotationsByGroup.get(g);
+      if(ann) { NC.reader.selectAnnotation(ctl,ann,hit); return true; }
+    }
+    return false;
+  };
+
+  let writingAnnotation=false;
+  async function createAnnotation(cap,color,note) {
+    if(!cap||!ctl._rendition||ctl._destroyed||writingAnnotation) return null;
+    writingAnnotation=true;
+    const ann={id:crypto.randomUUID(),bookId:rec.id,sectionIndex:cap.sectionIndex,
+      start:cap.start,end:cap.end,text:cap.text,cfi:cap.cfi,color,createdAt:Date.now(),
+      ...(note?{kind:'note',note:String(note).slice(0,4000)}:{})};
+    try {
+      const saved = await NC.db.addAnnotations(rec.id,[ann],row=>overlaps(row,ann),opts.epoch);
+      if (!saved) return null;
+      if(!ctl._destroyed) {
+        annCache.push(ann); redrawSection(ann.sectionIndex);
+        ctl.hideSelPopup();
+      }
+      return ann;
+    } catch(err) {
+      if(err.name==='ConstraintError') {
+        NC.toast('Ce passage est d\u00e9j\u00e0 soulign\u00e9. S\u00e9lectionnez le surlignage existant.', 'info');
+        await ctl.restoreHighlights(); ctl.hideSelPopup();
+      }
+      throw err;
+    } finally { writingAnnotation=false; }
+  }
+
+  ctl.addHighlight = async colorKey => {
+    const cap=ctl.captureSelection();
+    if(!cap) { ctl.hideSelPopup(); return null; }
+    const color=NC.highlightKey(colorKey);
+    const ann=await createAnnotation(cap,color);
+    if(!ann) return null;
+    NC.db.putSetting('lastHighlightColor',color).catch(()=>{});
+    NC.toast('Passage soulign\u00e9. Cliquez sur le passage pour ajouter une note.', 'success',2000);
+    return color;
   };
 
   /* Redessine proprement la vue qui affiche une section donnée. */
@@ -1033,35 +1103,17 @@ NC.openEpub = async function (rec, opts) {
      Une note est une annotation `kind:'note'` : passage cité (text)
      + note rédigée (note), repérée comme un surlignage (sectionIndex
      + décalages absolus), rendue en trait sous la ligne. */
-  ctl.addNote = async (cap, noteText) => {
-    if (!cap || !ctl._rendition) return null;
-    const ann = {
-      id: crypto.randomUUID(),
-      bookId: rec.id,
-      sectionIndex: cap.sectionIndex,
-      start: cap.start,
-      end: cap.end,
-      text: cap.text,
-      cfi: cap.cfi,
-      color: NC.NOTE_DEFAULT,
-      kind: 'note',
-      note: String(noteText || '').slice(0, 4000),
-      createdAt: Date.now(),
-    };
-    await NC.db.putAnnotation(ann, opts.epoch);
-    annCache.push(ann);
-    redrawSection(ann.sectionIndex);
-    return ann;
-  };
+  ctl.addNote = async (cap,noteText) => createAnnotation(cap,NC.NOTE_DEFAULT,noteText);
 
   /* Réécrit le texte d'une note existante (édition depuis le tiroir ou
      réouverture de l'éditeur) : cache + base ; le trait ne bouge pas. */
   ctl.updateNote = async (ann, noteText) => {
     const val = String(noteText || '').slice(0, 4000);
     const target = annCache.find((a) => a.id === ann.id);
-    const row = await NC.db.patchAnnotation(ann.id, { note: val, updatedAt: Date.now() }, rec.id, { note: ann.note }, opts.epoch);
+    const row = await NC.db.patchAnnotation(ann.id, { kind:'note', marker: NC.isNote(ann) ? ann.marker : 'highlight', note: val, updatedAt: Date.now() }, rec.id, { note: ann.note }, opts.epoch);
     if (!row) throw new Error('Annotation supprimée');
     if (target) Object.assign(target, row);
+    redrawSection(row.sectionIndex);
     return true;
   };
 

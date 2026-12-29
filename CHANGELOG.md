@@ -1,5 +1,13 @@
 # Changelog
 
+## V4.2.3 - 29/12/2026
+- Sélection PDF : rectangles et citation du texte sélectionné, sans folio ni zone vide parasite.
+- Surlignages PDF et EPUB sélectionnables, modification de note/couleur, prévention des doublons et recouvrements ; notes PDF accessibles.
+- Signet ancré sur la feuille visible et non sur le cadre du lecteur.
+- Commandes de bibliothèque regroupées et adaptées à la largeur, panneau Ressources ebooks avec Project Gutenberg.
+- Titre et barre de progression centrés sur le livre. Les commandes occupent plusieurs rangées lorsque la largeur l’exige.
+- Stockage IndexedDB v7 et données existantes conservés ; précache mis à jour.
+
 ## V4.2.2 - 29/12/2026
 - Ajustement PDF « Page entière » : les deux feuilles et leurs marges tiennent dans le cadre, y compris si leurs dimensions diffèrent. Défilement uniquement en cas de débordement voulu (zoom ou autre ajustement).
 - Zoom centré, pan accessible aux quatre bords, ancrage sous le curseur à la molette et sous les doigts au pincement ; facteur de zoom conservé et début de la nouvelle page accessible lors du tourne-page.
