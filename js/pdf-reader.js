@@ -27,7 +27,7 @@ NC.openPdf = async function (rec, opts) {
        page rendait le livre inouvrable — render() ne dessinait rien et
        l'ouverture échouait, à chaque essai, sans jamais se réparer. */
     page: Math.max(1, Math.min(doc.numPages, opts.lastPage || 1)),
-    zoom: opts.zoom || 1,
+    zoom: Number.isFinite(opts.zoom) && opts.zoom > 0 ? Math.max(.6, Math.min(2.2, opts.zoom)) : 1,
     /* Ajustement (n°6) : « page » (tout visible, comportement historique),
        « largeur » ou « hauteur » — la page peut alors dépasser le cadre
        et se déplace à la main (pan). Le zoom reste un multiplicateur du
@@ -93,14 +93,65 @@ NC.openPdf = async function (rec, opts) {
   let renderGen = 0;
   /* Position de lecture (fractions du défilement) à restaurer après le
      re-rendu : zoomer ne doit ni sauter au début, ni sauter à la fin. */
-  let scrollKeep = null;
-  function keepScroll() {
+  let scrollKeep = null, lastLayout = '';
+  const clamp01 = n => Math.max(0, Math.min(1, n));
+  function scrollAnchor(newPage = false) {
     const sw = stage.scrollWidth - stage.clientWidth;
     const sh = stage.scrollHeight - stage.clientHeight;
-    scrollKeep = {
-      x: sw > 0 ? stage.scrollLeft / sw : 0,
-      y: sh > 0 ? stage.scrollTop / sh : 0,
+    return {
+      x: sw > 0 ? clamp01(stage.scrollLeft / sw) : .5,
+      y: newPage ? 0 : (sh > 0 ? clamp01(stage.scrollTop / sh) : .5),
     };
+  }
+  function keepScroll(newPage = false) {
+    const saved = scrollKeep || scrollAnchor();
+    scrollKeep = { x: saved.x, y: newPage ? 0 : saved.y };
+  }
+  const layoutKey = () => [stage.offsetWidth, stage.offsetHeight, document.body.dataset.readerLook].join(':');
+  function pageBounds(page) {
+    if (page) return stage.querySelector('.nc-pdf-page[data-page="' + page + '"]')?.getBoundingClientRect();
+    const rects = [...stage.querySelectorAll('.nc-pdf-page')].map(el => el.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+    if(!rects.length)return null;
+    const left=Math.min(...rects.map(r=>r.left)),top=Math.min(...rects.map(r=>r.top));
+    return {left,top,width:Math.max(...rects.map(r=>r.right))-left,height:Math.max(...rects.map(r=>r.bottom))-top};
+  }
+  function keepZoomAnchor(point) {
+    // Buttons zoom around the visible centre; a wheel/pinch zoom anchors
+    // the same document point under the cursor or the fingers.
+    if(scrollKeep)return;
+    keepScroll();
+    const vp = stage.getBoundingClientRect();
+
+    const x=Number.isFinite(point?.x)?point.x:vp.left+stage.clientWidth/2;
+    const y=Number.isFinite(point?.y)?point.y:vp.top+stage.clientHeight/2;
+    // Le seul espace fixe du spread est la gouttière. Un point sur une
+    // feuille doit rester lié à celle-ci lorsque le zoom change.
+    const leaf = [...stage.querySelectorAll('.nc-pdf-page')].find(el => {
+      const r = el.getBoundingClientRect();
+      return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+    });
+    const page = leaf?.dataset.page;
+    const bounds = leaf?.getBoundingClientRect() ?? pageBounds();
+    if (!bounds?.width || !bounds.height) return;
+    scrollKeep.anchor={page,fx:clamp01((x-bounds.left)/bounds.width),fy:clamp01((y-bounds.top)/bounds.height),
+      tx:(Number.isFinite(point?.targetX)?point.targetX:x)-vp.left,
+      ty:(Number.isFinite(point?.targetY)?point.targetY:y)-vp.top};
+  }
+  function fitScale(viewports, lanes, volume) {
+    const laneStyle = getComputedStyle(lanes), volumeStyle = getComputedStyle(volume);
+    const px = v => parseFloat(v) || 0;
+    const paddingX = px(laneStyle.paddingLeft) + px(laneStyle.paddingRight);
+    const paddingY = px(laneStyle.paddingTop) + px(laneStyle.paddingBottom);
+    const gap = volumeStyle.display === 'contents' ? px(laneStyle.columnGap) : px(volumeStyle.columnGap);
+    // Offset size excludes no scrollbar: a return to the contain fit must
+    // not inherit the previous zoom's scrollbar reservation.
+    const stageStyle = getComputedStyle(stage);
+    const availW = Math.max(1, stage.offsetWidth - px(stageStyle.borderLeftWidth) - px(stageStyle.borderRightWidth) - paddingX - gap * (viewports.length - 1) - 2);
+    const availH = Math.max(1, stage.offsetHeight - px(stageStyle.borderTopWidth) - px(stageStyle.borderBottomWidth) - paddingY - 2);
+    const totalW = viewports.reduce((sum, vp) => sum + vp.width, 0);
+    const maxH = Math.max(...viewports.map(vp => vp.height));
+    const fitW = availW / totalW, fitH = availH / maxH;
+    return (ctl.fit === 'width' ? fitW : ctl.fit === 'height' ? fitH : Math.min(fitW, fitH)) * ctl.zoom;
   }
 
   async function render(layoutOnly = false) {
@@ -118,9 +169,7 @@ NC.openPdf = async function (rec, opts) {
     lanes.className = 'nc-pdf-pages';
     stage.appendChild(lanes);
 
-    const frame = NC.$('#book-frame');
-    const availW = Math.max(1, frame.clientWidth - Math.min(68, frame.clientWidth * .10));
-    const availH = Math.max(1, frame.clientHeight - Math.min(52, frame.clientHeight * .12));
+    lastLayout = layoutKey();
     const pages = isDouble()
       ? [ctl.page, ctl.page + 1].filter((p) => p >= 1 && p <= doc.numPages)
       : [ctl.page];
@@ -139,21 +188,11 @@ NC.openPdf = async function (rec, opts) {
     volume.style.setProperty('--nc-stack-right', (5 + thickness * (1 - fraction) * .65).toFixed(1) + 'px');
     lanes.appendChild(volume);
 
-    const first = await doc.getPage(pages[0]);
-    if (gen !== renderGen) return; // rendu obsolète : on n'affiche rien
-    const vp1 = first.getViewport({ scale: 1 });
-    const perW = isDouble() ? (availW - 22) / pages.length : availW;
-    /* Échelle de base selon le mode d'ajustement (n°6) : « page » garde
-       tout visible, « largeur » et « hauteur » remplissent une dimension
-       quitte à déborder sur l'autre. ctl.zoom multiplie cette base. */
-    let base;
-    if (ctl.fit === 'width') base = perW / vp1.width;
-    else if (ctl.fit === 'height') base = availH / vp1.height;
-    else base = Math.min(perW / vp1.width, availH / vp1.height);
-    const scale = base * ctl.zoom;
-
-    for (const pnum of pages) {
-      const page = await doc.getPage(pnum);
+    const pdfPages = await Promise.all(pages.map(n => doc.getPage(n)));
+    if (gen !== renderGen) return;
+    const scale = fitScale(pdfPages.map(page => page.getViewport({scale:1})), lanes, volume);
+    for (const [i, page] of pdfPages.entries()) {
+      const pnum = pages[i];
       if (gen !== renderGen) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const vp = page.getViewport({ scale: scale * dpr });
@@ -193,13 +232,19 @@ NC.openPdf = async function (rec, opts) {
     /* Pan (n°6) : l'enveloppe peut dépasser le cadre — on met à jour
        l'état « déplaçable » (curseur main) et on restaure la position de
        lecture gardée par keepScroll() avant un re-rendu de zoom. */
-    if (scrollKeep) {
-      const k = scrollKeep;
-      scrollKeep = null;
-      const sw = stage.scrollWidth - stage.clientWidth;
-      const sh = stage.scrollHeight - stage.clientHeight;
-      stage.scrollLeft = Math.max(0, Math.round(k.x * sw));
-      stage.scrollTop = Math.max(0, Math.round(k.y * sh));
+    const k = scrollKeep || {x:.5, y:0};
+    scrollKeep = null;
+    const sw = Math.max(0, stage.scrollWidth - stage.clientWidth);
+    const sh = Math.max(0, stage.scrollHeight - stage.clientHeight);
+    const vp = stage.getBoundingClientRect();
+    const bounds = k.anchor && (pageBounds(k.anchor.page) ?? pageBounds());
+    if(k.anchor&&bounds){
+      const {fx,fy,tx,ty}=k.anchor;
+      stage.scrollLeft=Math.round(Math.max(0,Math.min(sw,stage.scrollLeft+bounds.left+fx*bounds.width-vp.left-tx)));
+      stage.scrollTop=Math.round(Math.max(0,Math.min(sh,stage.scrollTop+bounds.top+fy*bounds.height-vp.top-ty)));
+    }else{
+      stage.scrollLeft = Math.round(k.x * sw);
+      stage.scrollTop = Math.round(k.y * sh);
     }
     stage.classList.toggle('pannable',
       stage.scrollWidth > stage.clientWidth + 1 || stage.scrollHeight > stage.clientHeight + 1);
@@ -248,8 +293,8 @@ NC.openPdf = async function (rec, opts) {
       left = r.left; right = r.right;
     }
     const edge = Math.max(70, (right - left) * 0.12);
-    if (ev.clientX < left + edge) ctl.prev();
-    else if (ev.clientX > right - edge) ctl.next();
+    if (ev.clientX < left + edge) NC.reader.goPrev();
+    else if (ev.clientX > right - edge) NC.reader.goNext();
   };
   stage.addEventListener('click', stage.__ncEdgeHandler);
 
@@ -316,13 +361,14 @@ NC.openPdf = async function (rec, opts) {
       ev.preventDefault(); // sinon c'est le zoom du navigateur
       const step = ev.deltaY < 0 ? 0.08 : -0.08;
       wheelZoom = Math.max(0.6, Math.min(2.2, (wheelZoom === null ? ctl.zoom : wheelZoom) + step));
+      const point={x:ev.clientX,y:ev.clientY};
       if (wheelTimer) clearTimeout(wheelTimer);
       wheelTimer = setTimeout(async () => {
         const target = wheelZoom;
         wheelZoom = null;
         wheelTimer = null;
         if (target === null || Math.abs(target - ctl.zoom) < 0.01) return;
-        try { await ctl.setZoom(target); } catch (e) { console.error(e); }
+        try { await ctl.setZoom(target,point); } catch (e) { console.error(e); }
       }, 140);
     },
   };
@@ -670,16 +716,15 @@ NC.openPdf = async function (rec, opts) {
   /* ── Navigation ── */
   ctl.next = async () => {
     const step = pageStep();
-    if (ctl.page + step <= doc.numPages) { ctl.page += step; await render(); }
-    else if (!isDouble() || ctl.page + 1 <= doc.numPages) { ctl.page = doc.numPages; await render(); }
+    if (ctl.page + step <= doc.numPages) { keepScroll(true); ctl.page += step; await render(); }
   };
   ctl.prev = async () => {
     const step = pageStep();
-    if (ctl.page - step >= 1) { ctl.page -= step; await render(); }
-    else if (ctl.page !== 1) { ctl.page = 1; await render(); }
+    if (ctl.page > 1) { keepScroll(true); ctl.page = Math.max(1, ctl.page - step); await render(); }
   };
 
   ctl.setSpread = async (mode) => {
+    keepScroll();
     ctl.spread = mode;
     await render(true);
   };
@@ -693,8 +738,8 @@ NC.openPdf = async function (rec, opts) {
     return ctl.theme;
   };
 
-  ctl.setZoom = async (z) => {
-    keepScroll(); // zoomer ne doit ni sauter au début, ni sauter à la fin
+  ctl.setZoom = async (z, point) => {
+    keepZoomAnchor(point); // zoomer ne doit ni sauter au début, ni sauter à la fin
     ctl.zoom = Math.max(0.6, Math.min(2.2, z));
     await render(true);
     return ctl.zoom;
@@ -773,7 +818,7 @@ NC.openPdf = async function (rec, opts) {
   };
 
   /* ── Progression ── */
-  ctl.percent = () => doc.numPages === 1 ? 1 : Math.max(0, Math.min(1, (ctl.page - 1) / (doc.numPages - 1)));
+  ctl.percent = () => doc.numPages === 1 || ctl.page + (isDouble() ? 1 : 0) >= doc.numPages ? 1 : Math.max(0, Math.min(1, (ctl.page - 1) / (doc.numPages - 1)));
   ctl.seekPercent = async (p) => {
     ctl.page = Math.max(1, Math.min(doc.numPages, Math.round(p * (doc.numPages - 1)) + 1));
     await render();
@@ -829,6 +874,7 @@ NC.openPdf = async function (rec, opts) {
   }
 
   ctl.gotoPage = async (p) => {
+    keepScroll(true);
     ctl.page = Math.max(1, Math.min(doc.numPages, p));
     await render();
   };
@@ -921,10 +967,24 @@ NC.openPdf = async function (rec, opts) {
 
   ctl.captureName = () => `nuit-calme-${NC.slug(rec.title)}-p${ctl.page}.png`;
 
-  ctl.resize = () => { keepScroll(); return render(true); };
+  let resizeObserver, resizeTimer;
+  ctl.resize = () => {
+    if (destroyed || layoutKey() === lastLayout || !stage.offsetWidth || !stage.offsetHeight) return Promise.resolve();
+    keepScroll(); return render(true);
+  };
+  function observeLayout() {
+    if (typeof ResizeObserver !== 'function') return;
+    resizeObserver = new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => ctl.resize().catch(console.error), 90);
+    });
+    resizeObserver.observe(NC.$('#book-frame'));
+  }
 
   ctl.destroy = () => {
     destroyed = true;
+    clearTimeout(resizeTimer); resizeObserver?.disconnect();
+    if(stage.__ncEdgeHandler){stage.removeEventListener('click',stage.__ncEdgeHandler);stage.__ncEdgeHandler=null;}
     renderGen++; // invalide tout rendu encore en vol
     ctl._tasks.forEach((t) => { try { t.cancel(); } catch (e) {} });
     ctl._tlTasks.forEach((t) => { try { t.cancel(); } catch (e) {} });
@@ -951,6 +1011,7 @@ NC.openPdf = async function (rec, opts) {
   try {
     await render();
     await ctl.loadToc();
+    observeLayout();
   } catch (error) {
     ctl.destroy();
     throw error;

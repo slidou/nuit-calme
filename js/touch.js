@@ -88,9 +88,12 @@ NC.touch = (() => {
   function pdfPreview(k, mid) {
     const lanes = pdfLanes();
     if (!lanes) return;
-    const r = lanes.getBoundingClientRect();
-    lanes.style.transformOrigin = (mid.x - r.left) + 'px ' + (mid.y - r.top) + 'px';
-    lanes.style.transform = 'scale(' + k + ')';
+    // Measure the untransformed lane. Subsequent touchmove events must
+    // not compound the transform or shift the origin.
+    lanes.style.transform='';
+    const r=lanes.getBoundingClientRect();
+    lanes.style.transformOrigin=(mid.x0-r.left)+'px '+(mid.y0-r.top)+'px';
+    lanes.style.transform='translate('+(mid.x-mid.x0)+'px,'+(mid.y-mid.y0)+'px) scale('+k+')';
   }
 
   function pdfPreviewClear() {
@@ -109,7 +112,7 @@ NC.touch = (() => {
     const k = Math.max(0.6, Math.min(2.2, g.base * (g.dist / g.dist0 || 1)));
     if (g.fmt === 'pdf') {
       if (Math.abs(k - g.base) < PINCH_MIN) return;
-      try { await c.setZoom(k); } catch (e) { console.error(e); }
+      try { await c.setZoom(k,{x:g.x0,y:g.y0,targetX:g.x,targetY:g.y}); } catch (e) { console.error(e); }
     } else {
       const target = fontStep(g.base * (g.dist / g.dist0 || 1));
       if (Math.abs(target - g.base) < FONT_STEP) return;
@@ -181,7 +184,7 @@ NC.touch = (() => {
       if (!g) return;
       if (startOrUpgradePinch(ev)) {
         if (g.fmt === 'pdf') ev.preventDefault(); // le navigateur ne pincera pas la page
-        pdfPreview(Math.max(0.6, Math.min(2.2, g.base * (g.dist / g.dist0 || 1))), g);
+        if(g.fmt==='pdf' && g.base>0)pdfPreview(Math.max(0.6, Math.min(2.2, g.base * (g.dist / g.dist0 || 1)))/g.base,g);
         return;
       }
       const t = ev.changedTouches[0];

@@ -8,6 +8,7 @@ Nuit Calme est une liseuse web installable pour les fichiers EPUB et PDF. Elle p
 - Importer les fichiers EPUB ou PDF depuis son appareil.
 - Sauvegarder la bibliothèque via l’export ZIP intégré avant toute réinitialisation des données du navigateur.
 - Le stockage de lecture repose sur IndexedDB. Les mises à jour normales du site ne requièrent pas de vider ce stockage.
+- Pour un PDF sans défilement, choisir « Page entière » et 100 % dans les réglages de lecture. Les modes Largeur/Hauteur et le zoom peuvent nécessiter un défilement ; Ctrl+molette et le pincement conservent le point visé.
 
 ## Architecture
 
@@ -21,3 +22,4 @@ Application web statique HTML/CSS/JavaScript :
 Pour le développement local, servir la racine du projet via HTTP (par exemple avec un serveur HTTP local), plutôt que d’ouvrir directement le fichier HTML. Les tests et rapports de travail sont conservés séparément du dépôt public.
 
 Voir [CHANGELOG.md](CHANGELOG.md) pour les dernières versions et [LICENSE](LICENSE) pour la licence du code. Les dépendances conservent leurs licences respectives.
+

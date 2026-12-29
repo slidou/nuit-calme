@@ -415,9 +415,9 @@ NC.reader = (() => {
     };
     finishFlip = finish;
     const atEdge = reader.type === 'pdf'
-      ? (dir > 0 ? reader.page >= reader.doc.numPages : reader.page <= 1)
+      ? (dir > 0 ? reader.page + (showsTwoPages(reader) ? 1 : 0) >= reader.doc.numPages : reader.page <= 1)
       : (dir > 0 ? reader.location?.atEnd : reader.location?.atStart);
-    if (!NC.readerAppearance.motionAllowed() || focusMode || atEdge) {
+    if (!NC.readerAppearance.motionAllowed() || atEdge) {
       visualDone = true; perform(); return;
     }
     const frame = $('#book-frame');

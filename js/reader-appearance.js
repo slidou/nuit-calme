@@ -48,8 +48,8 @@ NC.readerAppearance = (() => {
       if(detail)row.setAttribute('aria-description',detail);
       row.append(text,state);sync();row.addEventListener('click',()=>{change();sync();});section.append(row);
     }
-    control('Habillage relié',()=>look==='bound',()=>{look=look==='bound'?'classic':'bound';save(keys.look,look);applyLook();},'Reliure et ombres, sans changement de la mise en page.');
-    control('Animation de page',()=>motion,()=>{motion=!motion;save(keys.motion,motion?'on':'off');},'Le mouvement réduit du système et le mode concentration priment.');
+    control('Habillage relié',()=>look==='bound',()=>{look=look==='bound'?'classic':'bound';save(keys.look,look);applyLook();const ctl=NC.reader?._state()?.ctl;if(ctl?.type==='pdf')void ctl.resize().catch(console.error);},'Reliure et ombres, sans changement de la mise en page.');
+    control('Animation de page',()=>motion,()=>{motion=!motion;save(keys.motion,motion?'on':'off');},'Le mouvement réduit du système reste prioritaire, même en mode concentration.');
     body.append(section);
   }
   // Animate a bounded, transient copy of the already-rendered PDF page.
@@ -59,33 +59,39 @@ NC.readerAppearance = (() => {
     // Les deux styles limitent la transition à la feuille.
     const stage = frame.querySelector('#pdf-stage');
     const pages = Array.from(stage.querySelectorAll('.nc-pdf-page'));
-    const page = spread && dir>0 ? pages[pages.length-1] : pages[0];
-    const source = page?.querySelector('canvas');if(!source?.width||!source.height)return false;
-    const b = source.getBoundingClientRect(), f = frame.getBoundingClientRect();
-    const viewport = stage.getBoundingClientRect();
+    const f = frame.getBoundingClientRect(), viewport = stage.getBoundingClientRect();
     const screen = window.visualViewport;
-    const screenLeft = screen?.offsetLeft ?? 0;
-    const screenTop = screen?.offsetTop ?? 0;
-    const left = Math.max(screenLeft, f.left, viewport.left + stage.clientLeft);
-    const top = Math.max(screenTop, f.top, viewport.top + stage.clientTop);
-    const right = Math.min(screenLeft + (screen?.width ?? innerWidth), f.right, viewport.left + stage.clientLeft + stage.clientWidth);
-    const bottom = Math.min(screenTop + (screen?.height ?? innerHeight), f.bottom, viewport.top + stage.clientTop + stage.clientHeight);
-    // Une page rognée continue de tourner sans copier ses pixels masqués.
-    if(b.width<1||b.height<1||b.left<left||b.top<top||b.right>right||b.bottom>bottom)return false;
-    Object.assign(overlay.style,{left:(b.left-f.left)+'px',top:(b.top-f.top)+'px',right:'auto',bottom:'auto',width:b.width+'px',height:b.height+'px'});
+    const l = Math.max(screen?.offsetLeft || 0, f.left, viewport.left + stage.clientLeft);
+    const t = Math.max(screen?.offsetTop || 0, f.top, viewport.top + stage.clientTop);
+    const r = Math.min((screen?.offsetLeft || 0)+(screen?.width ?? innerWidth), f.right, viewport.left + stage.clientLeft + stage.clientWidth);
+    const bot = Math.min((screen?.offsetTop || 0)+(screen?.height ?? innerHeight), f.bottom, viewport.top + stage.clientTop + stage.clientHeight);
+    // The requested leaf may be only partly visible or entirely outside
+    // a zoomed viewport. Animate its visible pixels, or the other visible
+    // leaf if necessary; never copy pixels outside the visible reading area.
+    const ordered = spread && dir>0 ? [...pages].reverse() : pages;
+    let visible;
+    for(const page of ordered) {
+      const source = page.querySelector('canvas'), b = source?.getBoundingClientRect();
+      if(!source?.width || !source.height || !b || b.width<1 || b.height<1) continue;
+      const left=Math.max(l,b.left), top=Math.max(t,b.top), right=Math.min(r,b.right), bottom=Math.min(bot,b.bottom);
+      if(right-left>=1 && bottom-top>=1){visible={page,source,b,left,top,width:right-left,height:bottom-top};break;}
+    }
+    if(!visible)return false;
+    const {page,source,b,left,top,width,height}=visible;
+    Object.assign(overlay.style,{left:(left-f.left)+'px',top:(top-f.top)+'px',right:'auto',bottom:'auto',width:width+'px',height:height+'px'});
     if (look !== 'bound') return true;
-
-    const factor=Math.min(1,1600/Math.max(source.width,source.height));
+    const sx=(left-b.left)*source.width/b.width, sy=(top-b.top)*source.height/b.height;
+    const sw=width*source.width/b.width, sh=height*source.height/b.height;
+    const factor=Math.min(1,1600/Math.max(sw,sh));
     try{
       const copy=document.createElement('canvas');
-      copy.width=Math.max(1,Math.floor(source.width*factor));
-      copy.height=Math.max(1,Math.floor(source.height*factor));
-      copy.getContext('2d').drawImage(source,0,0,copy.width,copy.height);
+      copy.width=Math.max(1,Math.floor(sw*factor));copy.height=Math.max(1,Math.floor(sh*factor));
+      copy.getContext('2d').drawImage(source,sx,sy,sw,sh,0,0,copy.width,copy.height);
       copy.style.filter=getComputedStyle(page).filter;
       overlay.dataset.materialPdf='true';
       overlay.appendChild(copy);
       return true;
-    }catch{return false;}
+    }catch{return true;} // decorative classic fallback, never suppress navigation
   }
   return {open,close,options,motionAllowed,preparePdfTurn};
 })();

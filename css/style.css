@@ -281,7 +281,8 @@ img{ display:block; }
 .nc-pdf-pages{
   display:flex; align-items:center; justify-content:center; gap:22px;
   padding:26px 34px; margin:auto;
-  width:max-content; height:max-content; min-width:100%; min-height:100%;
+  flex:0 0 auto; width:max-content; height:max-content; min-width:100%; min-height:100%;
+  box-sizing:border-box;
 }
 #pdf-stage canvas{ display:block; border-radius:2px; box-shadow:0 6px 24px rgba(0,0,0,.45); }
 /* Curseur main sur les pages quand tout n'est pas visible ; poigne
