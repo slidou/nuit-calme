@@ -681,3 +681,60 @@ window.addEventListener('unhandledrejection', (e) => {
   const line = (r && r.stack) ? String(r.stack).split('\n')[0] : String((r && r.message) || r);
   _pushErr('rejet non géré: ' + line);
 });
+
+
+/* Rectangles d'annotation : réunir les espaces courts d'une même ligne
+   sans toucher aux ancres ni à la sélection enregistrée. L'ordre des
+   rectangles reste celui du texte ; le seuil est relatif à sa hauteur. */
+NC.mergeAnnotationLineRects = function (rects) {
+  const merged = [];
+  for (const r of rects) {
+    if (![r.left,r.top,r.right,r.bottom].every(Number.isFinite) ||
+        r.right <= r.left || r.bottom <= r.top) continue;
+    const h = r.bottom-r.top, prev = merged[merged.length-1];
+    if (prev) {
+      const ph = prev.bottom-prev.top, minH = Math.min(h,ph);
+      const gap = Math.max(r.left-prev.right,prev.left-r.right,0);
+      if (Math.abs(prev.top-r.top)<=minH*.18 &&
+          Math.abs(prev.bottom-r.bottom)<=minH*.18 &&
+          gap<=minH*.75) {
+        prev.left=Math.min(prev.left,r.left); prev.right=Math.max(prev.right,r.right);
+        prev.top=Math.min(prev.top,r.top); prev.bottom=Math.max(prev.bottom,r.bottom);
+        prev.width=prev.right-prev.left; prev.height=prev.bottom-prev.top;
+        continue;
+      }
+    }
+    merged.push({left:r.left,top:r.top,right:r.right,bottom:r.bottom,
+      width:r.right-r.left,height:h});
+  }
+  return merged;
+};
+
+/* Capture uniquement les rectangles d'annotation réellement peints.
+   Les coordonnées sont celles du navigateur, y compris zoom et pan.
+   Aucun clonage/rasterisation de SVG de section entière, ni état modifié. */
+NC.snapshotAnnotationPaint = function (host, bounds) {
+  const result = [];
+  for (const r of host.querySelectorAll('g[data-nc-ann] rect')) {
+    const b=r.getBoundingClientRect(), svg=r.ownerSVGElement;
+    if(!svg) continue;
+    const p=svg.getBoundingClientRect(), style=getComputedStyle(r);
+    const left=Math.max(b.left,p.left,bounds.left), right=Math.min(b.right,p.right,bounds.right);
+    const top=Math.max(b.top,p.top,bounds.top), bottom=Math.min(b.bottom,p.bottom,bounds.bottom);
+    const alpha=Number(style.fillOpacity)*Number(style.opacity);
+    if(right<=left||bottom<=top||style.display==='none'||style.visibility!=='visible'||
+       style.fill==='none'||!Number.isFinite(alpha)||alpha<=0) continue;
+    result.push({left:left-bounds.left,top:top-bounds.top,width:right-left,height:bottom-top,
+      color:style.fill,alpha:Math.min(1,alpha)});
+  }
+  return result;
+};
+NC.paintAnnotationSnapshot = function (ctx, marks, sx, sy, dx=0, dy=0) {
+  ctx.save();
+  ctx.filter='none';
+  for(const r of marks) {
+    ctx.fillStyle=r.color; ctx.globalAlpha=r.alpha;
+    ctx.fillRect(dx+r.left*sx,dy+r.top*sy,r.width*sx,r.height*sy);
+  }
+  ctx.restore();
+};

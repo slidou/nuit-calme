@@ -1,5 +1,9 @@
 # Changelog
 
+## V4.2.4 - 31/12/2026
+- Les captures PNG incluent les surlignages et traits de note visibles (PDF et EPUB).
+- Surlignage continu des espaces courts d’une même ligne ; ancres et données existantes inchangées.
+
 ## V4.2.3 - 29/12/2026
 - Sélection PDF : rectangles et citation du texte sélectionné, sans folio ni zone vide parasite.
 - Surlignages PDF et EPUB sélectionnables, modification de note/couleur, prévention des doublons et recouvrements ; notes PDF accessibles.

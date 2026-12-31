@@ -887,7 +887,7 @@ NC.openEpub = async function (rec, opts) {
       sub.setStart(node,start); sub.setEnd(node,end);
       rects.push(...sub.getClientRects());
     }
-    for (const rc of rects) {
+    for (const rc of NC.mergeAnnotationLineRects(rects)) {
       const w = Math.round(rc.width), h = Math.round(rc.height);
       if (w < 1 || h < 1) continue;
       const key = Math.round(rc.left) + '|' + Math.round(rc.top) + '|' + w + '|' + h;
@@ -1333,6 +1333,7 @@ NC.openEpub = async function (rec, opts) {
 
     const container = host.querySelector('.epub-container') || host;
     const cRect = container.getBoundingClientRect();
+    const marks = NC.snapshotAnnotationPaint(host, cRect);
     const themeBg = (NC.BOOK_THEMES[ctl.theme] || NC.BOOK_THEMES.paper).bg;
     const scale = Math.min(2, window.devicePixelRatio || 1);
 
@@ -1397,62 +1398,11 @@ NC.openEpub = async function (rec, opts) {
     }
     if (!painted) throw new Error('capture vide');
 
-    const withMarks = await compositeHighlights(out, cRect, scale);
-    const blob = await new Promise((res) => withMarks.toBlob(res, 'image/png'));
+    NC.paintAnnotationSnapshot(ctx, marks, scale, scale);
+    const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
     if (!blob || blob.size < 2000) throw new Error('capture vide');
     return blob;
   };
-
-  /* Recompose les soulignages (calques SVG hors iframe) sur la capture,
-     à leur place exacte, découpés sur la zone visible (le calque couvre
-     toute la section : ne jamais le rasteriser en entier). */
-  async function compositeHighlights(canvas, cRect, scale) {
-    const panes = Array.from(host.querySelectorAll('.epub-view > svg'))
-      .filter((svg) => svg.getBoundingClientRect().width > 0 && svg.querySelector('g[data-nc-ann]'));
-    if (!panes.length) return canvas;
-
-    const out = document.createElement('canvas');
-    out.width = canvas.width;
-    out.height = canvas.height;
-    const ctx = out.getContext('2d');
-    ctx.drawImage(canvas, 0, 0);
-
-    for (const pane of panes) {
-      const pr = pane.getBoundingClientRect();
-      if (!pr.width || !pr.height) continue;
-      const vx = Math.max(0, cRect.left - pr.left);
-      const vy = Math.max(0, cRect.top - pr.top);
-      const vw = Math.min(pr.width - vx, cRect.width);
-      const vh = Math.min(pr.height - vy, cRect.height);
-      if (vw < 2 || vh < 2) continue;
-      try {
-        const clone = pane.cloneNode(true);
-        clone.setAttribute('xmlns', SVG_NS);
-        clone.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
-        clone.setAttribute('width', String(Math.round(vw * scale)));
-        clone.setAttribute('height', String(Math.round(vh * scale)));
-        clone.setAttribute('preserveAspectRatio', 'none');
-        const xml = new XMLSerializer().serializeToString(clone);
-        const img = await svgToImage(xml);
-        const dx = (pr.left + vx - cRect.left) * scale;
-        const dy = (pr.top + vy - cRect.top) * scale;
-        /* source-over, comme à l'écran : le calque a déjà son
-           fill-opacity ; « multiply » écraserait les surlignages sur
-           fond sombre (mode nuit) — invisible. */
-        ctx.drawImage(img, Math.round(dx), Math.round(dy));
-      } catch (e) { console.error('recomposition soulignages', e); }
-    }
-    return out;
-  }
-
-  function svgToImage(xml) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('svg illisible'));
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
-    });
-  }
 
   ctl.captureName = () => {
     const loc = ctl.location;

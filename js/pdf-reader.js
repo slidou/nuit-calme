@@ -703,8 +703,14 @@ NC.openPdf = async function (rec, opts) {
         if (isNoteBar) rc.classList.add('nc-note-underline');
         g.appendChild(rc);
       }
-      for (const r of a.rects) {
-        if (!validRect(r)) continue;
+      const box = wrap.getBoundingClientRect();
+      if (!(box.width>0 && box.height>0)) continue;
+      const painted = NC.mergeAnnotationLineRects(a.rects.filter(validRect).map(r=>({
+        left:r.l*box.width, top:r.t*box.height,
+        right:(r.l+r.w)*box.width, bottom:(r.t+r.h)*box.height
+      })));
+      for (const p of painted) {
+        const r={l:p.left/box.width,t:p.top/box.height,w:p.width/box.width,h:p.height/box.height};
         rect(r);
         if (NC.isNote(a)) rect(r,true);
       }
@@ -1068,7 +1074,7 @@ NC.openPdf = async function (rec, opts) {
      même filtre que l'écran (sinon la capture montrerait des pages
      blanches pendant que le lecteur affiche des pages sombres). */
   ctl.capture = async function () {
-    const canvases = Array.from(stage.querySelectorAll('canvas'));
+    const canvases = Array.from(stage.querySelectorAll('.nc-pdf-page > canvas'));
     if (!canvases.length) throw new Error('aucune page affichée');
     const gap = 22;
     const totalW = canvases.reduce((s, c) => s + c.width, 0) + gap * (canvases.length - 1);
@@ -1080,26 +1086,40 @@ NC.openPdf = async function (rec, opts) {
     const filtersOk = typeof ctx.filter === 'string'; // indéfini sur les vieux navigateurs
     ctx.fillStyle = meta.bg;
     ctx.fillRect(0, 0, totalW, totalH);
-    if (meta.dark && filtersOk) {
-      /* même filtre que l'écran (style.css) : nuit = inversion chaude,
-         OLED = inversion légèrement plus douce pour limiter l'éclat */
-      ctx.filter = ctl.theme === 'oled'
-        ? 'invert(1) hue-rotate(180deg) contrast(.88) saturate(.85)'
-        : 'invert(1) hue-rotate(180deg) contrast(.92) saturate(.9)';
-    }
+    // Le filtre CSS porte sur la feuille et son calque déjà composé.
+    // Réutiliser un seul canvas intermédiaire, uniquement si nécessaire.
+    const composed = document.createElement('canvas');
     let x = 0;
     for (const c of canvases) {
-      ctx.drawImage(c, x, Math.round((totalH - c.height) / 2));
+      const wrap = c.closest('.nc-pdf-page');
+      const box = c.getBoundingClientRect();
+      const marks = box.width > 0 && box.height > 0 ? NC.snapshotAnnotationPaint(wrap, box) : [];
+      const y = Math.round((totalH - c.height) / 2);
+      const filter = filtersOk ? getComputedStyle(wrap).filter : 'none';
+      if (filter !== 'none' && marks.length) {
+        composed.width = c.width;
+        composed.height = c.height;
+        const layer = composed.getContext('2d');
+        layer.drawImage(c, 0, 0);
+        NC.paintAnnotationSnapshot(layer, marks, c.width / box.width, c.height / box.height);
+        ctx.filter = filter;
+        ctx.drawImage(composed, x, y);
+      } else {
+        if (filtersOk) ctx.filter = filter;
+        ctx.drawImage(c, x, y);
+        if (marks.length) NC.paintAnnotationSnapshot(ctx, marks, c.width / box.width, c.height / box.height, x, y);
+      }
       x += c.width + gap;
     }
-    ctx.filter = 'none';
+    composed.width = composed.height = 0;
     if (meta.dark && !filtersOk) {
-      // vieux navigateur sans ctx.filter : inversion manuelle (le rendu
-      // reste fidèle à l'esprit nuit : fond sombre, texte clair)
+      // Repli des navigateurs sans filtre Canvas.
       const img = ctx.getImageData(0, 0, totalW, totalH);
       const d = img.data;
       for (let i = 0; i < d.length; i += 4) {
-        d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2];
+        d[i] = 255 - d[i];
+        d[i + 1] = 255 - d[i + 1];
+        d[i + 2] = 255 - d[i + 2];
       }
       ctx.putImageData(img, 0, 0);
     }
